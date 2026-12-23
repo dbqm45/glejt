@@ -26,6 +26,7 @@ Glejt nie zastępuje frameworka agentowego. Pętla agenta, wywołania modelu, ko
 3. **Granicą bezpieczeństwa jest proces, nie język.** Poświadczenia do systemów docelowych trzyma wyłącznie proces Glejtu.
 4. **Gotowe elementy zamiast własnych.** Standardowe algorytmy, standardowy transport, żadnego własnego języka polityk.
 5. **Każdy pakiet ma realną funkcję.** Nowy pakiet powstaje dopiero wtedy, gdy jest co do niego włożyć.
+6. **Zrozumiałe dla laika.** Opis przeznaczenia w [README](../README.md) jest częścią produktu. Każda nowa funkcja musi dać się wytłumaczyć osobie nietechnicznej jednym zdaniem i przykładem.
 
 ## 4. Zakres
 
@@ -232,9 +233,12 @@ Gotowe, gdy: przechodzą scenariusze 12 i 13, a gotowy klient MCP wykonuje scena
 
 - `examples/refund` z atrapami systemów. W CI model jest skryptowany, lokalnie można podpiąć prawdziwy.
 - `docs/threat-model.md`: granice zaufania, uprzywilejowany administrator, przejęty proces aplikacji, wstrzyknięcie poleceń przez treść, powtórzenie zatwierdzenia, przepisanie ledgera, wyciek klucza.
-- README z szybkim startem.
+- README w dwóch warstwach: opis dla osoby nietechnicznej (do czego służy, przykład, jak się korzysta) oraz szybki start dla programisty.
 
-Gotowe, gdy: osoba z zewnątrz klonuje repozytorium, uruchamia przykład w 10 minut i weryfikuje ledger offline.
+Gotowe, gdy:
+
+- osoba z zewnątrz klonuje repozytorium, uruchamia przykład w 10 minut i weryfikuje ledger offline,
+- osoba nietechniczna po przeczytaniu README potrafi własnymi słowami powiedzieć, do czego Glejt służy i jakie reguły ustaliłaby u siebie.
 
 ### E6 — Walidacja (równolegle, od E1)
 
