@@ -57,6 +57,9 @@ importers:
         specifier: ^6.3.1
         version: 6.3.1
     devDependencies:
+      '@glejt/ledger':
+        specifier: workspace:*
+        version: link:../ledger
       '@modelcontextprotocol/client':
         specifier: ^2.6.0
         version: 2.6.0

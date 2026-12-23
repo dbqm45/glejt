@@ -112,6 +112,21 @@ export function createApp(input: ServerConfig): GlejtApp {
       return json(200, { approvals: pending.map(pendingToWire) });
     }
 
+    if (url.pathname === "/v1/ledger") {
+      if (request.method !== "GET") return methodNotAllowed("GET");
+      const needed = config.auditPermission ?? "glejt:audit";
+      if (!person.permissions.includes(needed)) {
+        return problem(403, "missing_permission", `Exporting the ledger needs ${needed}`);
+      }
+      // Sign what is still unsigned first, so the export can be checked up to its last entry.
+      try {
+        await checkpointer?.checkpoint(person.tenantId);
+      } catch (error) {
+        log({ level: "error", message: "The ledger could not be signed before export", error });
+      }
+      return json(200, await store.exportLedger(person.tenantId));
+    }
+
     const approval = APPROVAL.exec(url.pathname);
     const reconcile = RECONCILE.exec(url.pathname);
     if (approval === null && reconcile === null) return notFound();

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -12,6 +12,7 @@ export interface CliIo {
   readonly stderr: (text: string) => void;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly readFile: (path: string) => Promise<string>;
+  readonly writeFile: (path: string, text: string) => Promise<void>;
   readonly fetch: (request: Request) => Promise<Response>;
   /** Loads the default export of a configuration file. */
   readonly loadConfig: (path: string) => Promise<unknown>;
@@ -37,6 +38,9 @@ Commands:
   reconcile <id> --failed [--message <text>]
                                  Record what really happened to an operation
                                  whose outcome is unknown, after checking.
+  ledger export [--out <file>]   Save the record of everything that was asked for,
+                                 decided and done, so that it can be checked
+                                 elsewhere with glejt-verify.
 
 Options for serve:
   --config <file>     The configuration: a JavaScript module whose default
@@ -61,6 +65,7 @@ const defaultIo: CliIo = {
   stderr: (text) => void process.stderr.write(text),
   env: process.env,
   readFile: (path) => readFile(path, "utf8"),
+  writeFile: (path, text) => writeFile(path, text),
   fetch: (request) => fetch(request),
   loadConfig: async (path) => {
     const module = (await import(pathToFileURL(resolve(path)).href)) as { default?: unknown };
@@ -98,6 +103,7 @@ export async function runCli(
         succeeded: { type: "boolean", default: false },
         failed: { type: "boolean", default: false },
         output: { type: "string" },
+        out: { type: "string" },
         message: { type: "string" },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
@@ -163,6 +169,23 @@ export async function runCli(
       return await api.decide(`/v1/executions/${encodeURIComponent(executionId)}/reconcile`, {
         result,
       });
+    }
+    if (command === "ledger") {
+      if (rest.length !== 1 || rest[0] !== "export") throw new UsageError("Use: ledger export");
+      const { body } = await api.call("/v1/ledger");
+      const text = `${JSON.stringify(body, null, 2)}\n`;
+      if (values.out === undefined) {
+        io.stdout(text);
+        return 0;
+      }
+      await io.writeFile(values.out, text);
+      const entries = Array.isArray(body.entries) ? body.entries.length : 0;
+      io.stdout(
+        `Saved ${String(entries)} ledger ${entries === 1 ? "entry" : "entries"} to ${values.out}.\n` +
+          `Anyone with the ledger's public key can now check it, without access to this server:\n` +
+          `  glejt-verify ${values.out} --key <public key>\n`,
+      );
+      return 0;
     }
     throw new UsageError(
       command === undefined ? "No command given" : `Unknown command: ${command}`,
@@ -321,6 +344,7 @@ interface Wire {
   readonly reason?: { readonly code?: string; readonly message?: string };
   readonly error?: { readonly code?: string; readonly message?: string };
   readonly approvals?: readonly Pending[];
+  readonly entries?: unknown;
 }
 
 interface Pending {

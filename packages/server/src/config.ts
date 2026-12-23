@@ -69,6 +69,8 @@ export interface ServerConfig {
   ) => Principal | undefined | Promise<Principal | undefined>;
   /** Permission needed to reconcile an unknown outcome. Defaults to `glejt:reconcile`. */
   readonly reconcilePermission?: string;
+  /** Permission needed to export the ledger for checking. Defaults to `glejt:audit`. */
+  readonly auditPermission?: string;
   readonly listen?: {
     /** Defaults to `127.0.0.1`: reachable from this machine only. */
     readonly host?: string;

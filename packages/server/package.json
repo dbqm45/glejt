@@ -27,6 +27,7 @@
     "jose": "^6.3.1"
   },
   "devDependencies": {
+    "@glejt/ledger": "workspace:*",
     "@modelcontextprotocol/client": "^2.6.0",
     "zod": "^4.6.7"
   },

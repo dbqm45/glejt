@@ -1,4 +1,10 @@
 import { OutcomeUnknownError } from "@glejt/core";
+import {
+  createEd25519Signer,
+  generateEd25519KeyPair,
+  verifyLedger,
+  type LedgerExport,
+} from "@glejt/ledger";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vitest";
 import { runCli, type CliIo } from "./cli.js";
@@ -20,6 +26,7 @@ async function glejt(
     stderr: (text) => err.push(text),
     env: { GLEJT_URL: "https://glejt.test", ...(bearer !== undefined && { GLEJT_TOKEN: bearer }) },
     readFile: () => Promise.reject(new Error("no such file")),
+    writeFile: () => Promise.reject(new Error("read-only")),
     fetch: (request) =>
       context === undefined ? Promise.reject(new Error("no network")) : context.fetch(request),
     loadConfig: () => Promise.reject(new Error("no config")),
@@ -228,6 +235,95 @@ describe("glejt reconcile", () => {
 
     expect(code).toBe(1);
     expect(out).toMatch(/^Not recorded\.\nReason: .+ \(invalid_output\)\n$/);
+  });
+});
+
+describe("glejt ledger export", () => {
+  async function busy() {
+    const signer = createEd25519Signer(generateEd25519KeyPair().privateKeyPem);
+    const context = await world({ ledger: { signer, origin: "glejt.test/shops" } });
+    const client = await context.agent();
+    await client.callTool({ name: "refund_create", arguments: { orderId: "ord_1", amount: 50 } });
+    await client.callTool({ name: "refund_create", arguments: { orderId: "ord_2", amount: 50 } });
+    const auditor = await context.approverToken({ sub: "emp_olga", permissions: ["glejt:audit"] });
+    return { context, auditor, publicKey: signer.publicKey };
+  }
+
+  it("saves a ledger that checks out elsewhere, down to its newest entry", async () => {
+    const { context, auditor, publicKey } = await busy();
+    const files = new Map<string, string>();
+
+    const { code, out } = await glejt(context, ["ledger", "export", "--out", "ledger.json"], {
+      token: auditor,
+      writeFile: (path, text) => {
+        files.set(path, text);
+        return Promise.resolve();
+      },
+    });
+
+    expect(code).toBe(0);
+    expect(out).toContain("Saved 6 ledger entries to ledger.json.");
+    expect(out).toContain("glejt-verify ledger.json --key <public key>");
+    const report = verifyLedger(JSON.parse(files.get("ledger.json") ?? "") as LedgerExport, {
+      publicKey,
+    });
+    // Nothing was signed yet when the export was asked for; asking signed it.
+    expect(report).toMatchObject({ ok: true, entries: 6, coveredEntries: 6 });
+  });
+
+  it("prints the ledger when given no file", async () => {
+    const { context, auditor } = await busy();
+
+    const { code, out } = await glejt(context, ["ledger", "export"], { token: auditor });
+
+    expect(code).toBe(0);
+    expect(JSON.parse(out)).toMatchObject({ format: "glejt-ledger-export", tenant_id: "shop_1" });
+  });
+
+  it("is for people with the audit permission, and only for their own tenant", async () => {
+    const { context, auditor } = await busy();
+
+    const approver = await glejt(context, ["ledger", "export"]);
+    const agent = await glejt(context, ["ledger", "export"], { token: await context.token() });
+    const elsewhere = await glejt(context, ["ledger", "export"], {
+      token: await context.approverToken({ tenant_id: "shop_2", permissions: ["glejt:audit"] }),
+    });
+    const post = await context.http("POST", "/v1/ledger", { token: auditor, body: {} });
+
+    expect(approver).toMatchObject({
+      code: 2,
+      err: "glejt: Exporting the ledger needs glejt:audit.\n",
+    });
+    expect(agent.code).toBe(2);
+    expect(JSON.parse(elsewhere.out)).toMatchObject({ tenant_id: "shop_2", entries: [] });
+    expect(post.status).toBe(405);
+  });
+
+  it("asks for the permission the deployment chose", async () => {
+    const { context, auditor } = await busy();
+    const strict = await context.redeployed({ auditPermission: "ledger:read" });
+
+    const standard = await glejt(strict, ["ledger", "export"], { token: auditor });
+    const chosen = await glejt(strict, ["ledger", "export"], {
+      token: await context.approverToken({ permissions: ["ledger:read"] }),
+    });
+
+    expect(standard.code).toBe(2);
+    expect(chosen.code).toBe(0);
+  });
+
+  it("still hands the ledger over when it cannot be signed just now", async () => {
+    const { context, auditor } = await busy();
+    context.store.saveCheckpoint = () => Promise.reject(new Error("disk full"));
+
+    const { code, out } = await glejt(context, ["ledger", "export"], { token: auditor });
+
+    expect(code).toBe(0);
+    expect(JSON.parse(out)).toMatchObject({ checkpoints: [] });
+    expect(context.logs.at(-1)).toMatchObject({
+      level: "error",
+      message: "The ledger could not be signed before export",
+    });
   });
 });
 
