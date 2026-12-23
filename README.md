@@ -81,3 +81,17 @@ Glejt to dawny dokument wystawiany przez władzę, który pozwalał bezpiecznie 
 ## Dla programistów
 
 Szczegóły techniczne i zakres pierwszej wersji opisuje [plan MVP](docs/MVP-PLAN.md).
+
+Wymagania: Node.js 22 lub nowszy oraz pnpm 10.
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm check
+```
+
+`pnpm check` uruchamia po kolei formatowanie, lint, sprawdzenie typów, budowanie i testy — to samo, co CI.
+
+Licencja: [Apache-2.0](LICENSE).

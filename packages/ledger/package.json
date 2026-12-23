@@ -1,0 +1,21 @@
+{
+  "name": "@glejt/ledger",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tamper-evident ledger primitives for Glejt.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  }
+}

@@ -168,7 +168,7 @@ Każdy ma test, a tam, gdzie to możliwe, test własnościowy.
 
 | Obszar | Wybór | Uzasadnienie |
 |---|---|---|
-| Język | TypeScript, Node.js LTS (≥ 24) | Jeden toolchain. Wąskim gardłem jest model i baza, nie runtime. |
+| Język | TypeScript, Node.js LTS (≥ 22, CI na 22 i 24) | Jeden toolchain. Wąskim gardłem jest model i baza, nie runtime. |
 | Granica bezpieczeństwa | Osobny proces z poświadczeniami | Chroni niezależnie od języka. |
 | Transport | MCP dla operacji, HTTP dla zatwierdzeń | Standard obsługiwany przez klienty agentowe, bez własnego protokołu. |
 | API | Jedno, funkcyjne | Trzy style to potrójny koszt testów i dokumentacji. |
@@ -179,6 +179,7 @@ Każdy ma test, a tam, gdzie to możliwe, test własnościowy.
 | Klucze | Port, w MVP klucz z pliku lub zmiennej środowiskowej | KMS po MVP. |
 | Monorepo | pnpm workspaces | Turborepo nie jest potrzebne przy czterech pakietach. |
 | Testy | Vitest, fast-check | Testy własnościowe dla niezmienników i ledgera. |
+| Narzędzia | TypeScript 6.0, ESLint z regułami opartymi na typach, Prettier | Reguły typów wyłapują m.in. nieobsłużone obietnice. TypeScript 7 poczeka, aż obsłuży go typescript-eslint. |
 | Licencja | Apache-2.0 | Bez zmian względem pierwotnego planu. |
 
 ## 8. Etapy
@@ -187,10 +188,14 @@ Szacunki zakładają jedną osobę na pełny etat. To orientacja, nie zobowiąza
 
 ### E0 — Fundament (2–3 dni)
 
-- Rezerwacja nazwy: organizacja GitHub, organizacja npm `@glejt`, crates.io, domena.
-- Zmiana nazwy repozytorium z `aegis-ai` na `glejt`.
-- pnpm workspace, TypeScript strict, Vitest, lint, CI.
-- Jeden dzień na przeczytanie Microsoft Agent Governance Toolkit i szkicu IETF „Agent Action Receipts": co powielamy, a co można przejąć (zwłaszcza format potwierdzeń).
+- [x] pnpm workspace, TypeScript strict, Vitest, ESLint, Prettier, CI.
+- [x] Licencja Apache-2.0.
+- [x] Pierwszy pakiet `@glejt/ledger` z kanonicznym JSON-em (RFC 8785) i hashem SHA-256. Na nim oprą się hash propozycji i wpisy ledgera.
+- [ ] Przegląd Microsoft Agent Governance Toolkit i szkicu IETF „Agent Action Receipts": co powielamy, a co można przejąć (zwłaszcza format potwierdzeń).
+- [ ] Rezerwacja nazwy: organizacja GitHub, organizacja npm `@glejt`, crates.io, domena. *(właściciel projektu)*
+- [ ] Zmiana nazwy repozytorium z `aegis-ai` na `glejt`. *(właściciel projektu)*
+
+Pakiety mają `"private": true`, dopóki organizacja npm `@glejt` nie jest zarezerwowana.
 
 Gotowe, gdy: czysty checkout buduje się i przechodzi testy w CI.
 
