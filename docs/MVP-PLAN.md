@@ -1,0 +1,307 @@
+# Glejt — plan MVP
+
+Status: propozycja do akceptacji. Zastępuje dokument „NEXUS AI — Implementation Plan" w zakresie pierwszego wydania.
+
+## 1. Cel
+
+Glejt to warstwa, którą zespół dokłada do istniejącego agenta AI. Robi dwie rzeczy:
+
+1. Agent nie wykona operacji o skutkach ubocznych (zwrot, przelew, zapis do systemu), dopóki Glejt nie sprawdzi kontraktu, uprawnień i — gdy trzeba — zgody człowieka.
+2. Po każdej operacji zostaje dowód, którego integralność da się sprawdzić niezależnie, bez dostępu do systemu.
+
+Model proponuje. Glejt decyduje, wykonuje i zapisuje.
+
+MVP ma odpowiedzieć na jedno pytanie: czy zespoły, które mają już agenta, podepną taką warstwę pod prawdziwą operację.
+
+## 2. Dla kogo
+
+Zespół piszący w TypeScripcie, który ma działającego agenta w dowolnym frameworku i chce dać mu dostęp do operacji zmieniającej stan, ale blokuje go bezpieczeństwo lub zgodność.
+
+Glejt nie zastępuje frameworka agentowego. Pętla agenta, wywołania modelu, kontekst i pamięć zostają po stronie aplikacji.
+
+## 3. Zasady
+
+1. **Warstwa, nie framework.** Wdrożenie nie wymaga przepisania aplikacji.
+2. **Odmowa domyślna.** Nieznana operacja, brak uprawnienia, niezweryfikowana tożsamość lub niespełniony warunek kończą się odmową i rekordem dowodu.
+3. **Granicą bezpieczeństwa jest proces, nie język.** Poświadczenia do systemów docelowych trzyma wyłącznie proces Glejtu.
+4. **Gotowe elementy zamiast własnych.** Standardowe algorytmy, standardowy transport, żadnego własnego języka polityk.
+5. **Każdy pakiet ma realną funkcję.** Nowy pakiet powstaje dopiero wtedy, gdy jest co do niego włożyć.
+
+## 4. Zakres
+
+### W MVP
+
+- Kontrakt operacji (`defineCapability`): schematy, ryzyko, uprawnienia, warunki wstępne, reguła zatwierdzenia, klucz idempotencji, limity.
+- Jądro: propozycja → ocena → zatwierdzenie → wykonanie → dowód.
+- Trwałe zatwierdzenia przez człowieka, przypięte do konkretnej propozycji.
+- Idempotencja i odtwarzanie po restarcie procesu.
+- Ledger: łańcuch hashy, podpisane checkpointy, wysyłka checkpointów na zewnątrz.
+- Samodzielny weryfikator działający offline.
+- Tryb serwisowy: osobny proces udostępniający operacje przez MCP oraz API zatwierdzeń.
+- Przykład: obsługa zwrotu, który jest zarazem testem akceptacyjnym.
+- Model zagrożeń spisany jako dokument.
+
+### Poza MVP
+
+| Element pierwotnego planu | Decyzja |
+|---|---|
+| Rdzeń w Ruście, NAPI-RS, gRPC | Odłożone. Wracamy tylko przy zmierzonej potrzebie (np. jednoplikowy sidecar). |
+| Kontener DI, system modułów, dekoratory, fluent API | Usunięte. Jedno API funkcyjne. |
+| Model Gateway, adaptery dostawców modeli | Usunięte. To zadanie frameworka agentowego. |
+| Context Engine, Memory Engine | Usunięte z pierwszego wydania. |
+| Silnik workflow, adapter Temporal | Usunięte. Zostaje jeden trwały dziennik operacji. |
+| Multi-agent, A2A | Odłożone. |
+| Studio, Control Plane | Odłożone do czasu walidacji. |
+| Własny język polityk | Usunięty. Po MVP adapter Cedar. |
+| Kompensacje i sagi | Odłożone. |
+| Dowody Merkle'a, kotwiczenie w publicznym logu | Odłożone. |
+| CLI do tworzenia projektów, framework ewaluacji | Odłożone. |
+
+## 5. Architektura
+
+### Pakiety
+
+```
+packages/
+  core/            @glejt/core            kontrakty, jądro, porty, store w pamięci
+  ledger/          @glejt/ledger          łańcuch, checkpointy, eksport, weryfikator (bin: glejt-verify)
+  store-postgres/  @glejt/store-postgres  trwały dziennik, zatwierdzenia, ledger
+  server/          @glejt/server          proces serwisowy: MCP + API zatwierdzeń (bin: glejt)
+examples/
+  refund/          scenariusz zwrotu
+docs/
+  MVP-PLAN.md
+  threat-model.md
+```
+
+### Dwa tryby, jedno jądro
+
+- **Biblioteka.** Jądro działa w procesie aplikacji. Wygodne w testach i na start. Nie jest granicą bezpieczeństwa: kod w tym samym procesie może wywołać handler bezpośrednio. Dokumentacja mówi to wprost.
+- **Serwis.** Glejt działa jako osobny proces. Agent widzi tylko narzędzia MCP, a poświadczenia do systemów docelowych ma wyłącznie Glejt. To jest tryb produkcyjny.
+
+Oba tryby używają tego samego jądra i tych samych testów.
+
+### Przebieg operacji
+
+```
+propose(capability, input, principal, agent)
+  1. walidacja wejścia względem schematu
+  2. hash propozycji z kanonicznego JSON-a
+  3. idempotencja: znany klucz → zwrot zapisanego wyniku
+  4. uprawnienia: część wspólna praw użytkownika i agenta musi zawierać wymagane
+  5. warunki wstępne: wiążą argumenty ze zweryfikowanym kontekstem
+  6. reguła zatwierdzenia: automatycznie | wymaga zgody | odmowa
+  7. [zgoda] zawieszenie w trwałym stanie do decyzji lub wygaśnięcia
+  8. ponowne sprawdzenie kroków 4–5 tuż przed wykonaniem
+  9. zapis intencji → wywołanie handlera → zapis wyniku
+```
+
+Każde przejście stanu tworzy rekord dowodu i wpis w ledgerze.
+
+Stany: `proposed`, `denied`, `awaiting_approval`, `rejected`, `expired`, `authorized`, `executing`, `succeeded`, `failed`, `outcome_unknown`.
+
+### Kontrakt (szkic API)
+
+```ts
+export const createRefund = defineCapability({
+  name: "refund.create",
+  version: "1.0.0",
+  risk: "high",
+  input: z.object({
+    orderId: z.string(),
+    amount: z.number().positive(),
+    reason: z.string(),
+  }),
+  output: z.object({ refundId: z.string() }),
+  permissions: ["refund:create"],
+  preconditions: [orderBelongsToPrincipal, amountWithinOrderTotal],
+  approval: ({ input, params }) =>
+    input.amount > params.autoRefundLimit
+      ? { required: true, approverPermission: "refund:approve", expiresIn: "24h" }
+      : { required: false },
+  idempotencyKey: ({ input }) => `refund:${input.orderId}`,
+  limits: { timeoutMs: 10_000 },
+  handler: (input, ctx) =>
+    payments.refund(input, { idempotencyKey: ctx.idempotencyKey }),
+});
+```
+
+Progi (`params`) są konfiguracją organizacji. Mają wersję, a ich hash trafia do dowodu. Kształt API jest poglądowy i zostanie zamrożony dopiero po E1.
+
+### Tożsamość
+
+Glejt nie loguje użytkowników. Dostaje zweryfikowaną tożsamość (`tenantId`, `subject`, uprawnienia) na dwa sposoby:
+
+- w trybie biblioteki od aplikacji,
+- w trybie serwisowym z tokenu JWT sprawdzanego kluczami JWKS.
+
+Agent ma własny identyfikator, wersję i listę dozwolonych operacji. Agent działa w imieniu użytkownika, więc obowiązuje część wspólna praw obu.
+
+### Ledger i dowody
+
+- **Rekord dowodu** zawiera: identyfikator żądania, tożsamość, tenant, agenta z wersją, operację z wersją, hash wejścia, hash parametrów polityki, decyzję z uzasadnieniem, zatwierdzenia, wynik, znaczniki czasu. Nie zawiera toku rozumowania modelu.
+- **Wpis ledgera** trzyma tylko metadane i hashe: numer, tenant, typ, czas, hash rekordu, hash poprzedniego wpisu. Treść rekordu leży w zwykłym magazynie z retencją.
+- **Hash rekordu jest solony** losową wartością przechowywaną razem z rekordem. Usunięcie rekordu i soli (np. na żądanie RODO) nie psuje łańcucha i nie zostawia hasha, który da się powiązać z danymi.
+- **Jeden łańcuch na tenanta.** Ułatwia eksport i izolację.
+- **Checkpoint** to podpisany stan łańcucha: numer, hash czoła, czas, identyfikator klucza. Powstaje co N wpisów lub co T sekund.
+- **Odbiorca checkpointów** jest wymienny. W MVP: plik i webhook. Kopia poza systemem jest tym, co chroni przed administratorem przepisującym cały łańcuch.
+- **Weryfikator** (`glejt-verify`) dostaje eksport, klucz publiczny i opcjonalnie zewnętrzną kopię checkpointów. Sprawdza ciągłość łańcucha, hashe wpisów i rekordów, podpisy oraz zgodność z kopią zewnętrzną. Nie potrzebuje bazy ani sieci.
+- Każdy format ma pole `schemaVersion` od pierwszego dnia.
+
+## 6. Niezmienniki
+
+Każdy ma test, a tam, gdzie to możliwe, test własnościowy.
+
+1. Handler nie zostanie wywołany bez wcześniejszego rekordu `authorized` dla tego samego hasha propozycji.
+2. Zatwierdzenie dotyczy dokładnie jednej propozycji. Zmiana dowolnego argumentu, tożsamości lub parametrów polityki wymaga nowego zatwierdzenia.
+3. Zatwierdzający ma wymagane uprawnienie i nie jest wnioskującym.
+4. Uprawnienia i warunki wstępne są sprawdzane ponownie w chwili wykonania.
+5. Zapis intencji poprzedza wykonanie, zapis wyniku następuje po nim.
+6. Ten sam klucz idempotencji daje jedno wykonanie. Powtórzenie zwraca zapisany wynik.
+7. Po restarcie operacja w stanie `executing` jest ponawiana tylko wtedy, gdy kontrakt deklaruje idempotencję. W przeciwnym razie przechodzi w `outcome_unknown` i czeka na ręczne uzgodnienie.
+8. Każdy rekord ma `tenantId`. Odczyt i zatwierdzenie między tenantami kończą się odmową.
+9. Zmiana, usunięcie lub przestawienie wpisu ledgera jest wykrywane przez weryfikator.
+10. Odmowa też zostawia dowód.
+
+## 7. Decyzje
+
+| Obszar | Wybór | Uzasadnienie |
+|---|---|---|
+| Język | TypeScript, Node.js LTS (≥ 24) | Jeden toolchain. Wąskim gardłem jest model i baza, nie runtime. |
+| Granica bezpieczeństwa | Osobny proces z poświadczeniami | Chroni niezależnie od języka. |
+| Transport | MCP dla operacji, HTTP dla zatwierdzeń | Standard obsługiwany przez klienty agentowe, bez własnego protokołu. |
+| API | Jedno, funkcyjne | Trzy style to potrójny koszt testów i dokumentacji. |
+| Schematy | Zod | Typy i walidacja z jednego źródła. |
+| Polityki | Funkcje TypeScript i wersjonowane parametry | Wystarcza do walidacji. Cedar jako pierwszy adapter po MVP. |
+| Magazyn | Port, adapter Postgres, adapter w pamięci | Jeden wspólny zestaw testów zgodności dla obu adapterów. |
+| Kryptografia | SHA-256 i Ed25519 z `node:crypto`, kanonizacja RFC 8785 | Bez własnych algorytmów i bez dodatkowych zależności. |
+| Klucze | Port, w MVP klucz z pliku lub zmiennej środowiskowej | KMS po MVP. |
+| Monorepo | pnpm workspaces | Turborepo nie jest potrzebne przy czterech pakietach. |
+| Testy | Vitest, fast-check | Testy własnościowe dla niezmienników i ledgera. |
+| Licencja | Apache-2.0 | Bez zmian względem pierwotnego planu. |
+
+## 8. Etapy
+
+Szacunki zakładają jedną osobę na pełny etat. To orientacja, nie zobowiązanie. Łącznie około 7–8 tygodni.
+
+### E0 — Fundament (2–3 dni)
+
+- Rezerwacja nazwy: organizacja GitHub, organizacja npm `@glejt`, crates.io, domena.
+- Zmiana nazwy repozytorium z `aegis-ai` na `glejt`.
+- pnpm workspace, TypeScript strict, Vitest, lint, CI.
+- Jeden dzień na przeczytanie Microsoft Agent Governance Toolkit i szkicu IETF „Agent Action Receipts": co powielamy, a co można przejąć (zwłaszcza format potwierdzeń).
+
+Gotowe, gdy: czysty checkout buduje się i przechodzi testy w CI.
+
+### E1 — Kontrakty i jądro w pamięci (ok. 1,5 tygodnia)
+
+- `defineCapability` i rejestr operacji.
+- Hash propozycji, maszyna stanów, uprawnienia, warunki wstępne, odmowa domyślna.
+- Idempotencja, limity czasu, rekordy dowodu.
+- Magazyn w pamięci.
+
+Gotowe, gdy: przechodzą scenariusze 1, 3, 4, 5, 6 i 7 z sekcji 9.
+
+### E2 — Ledger i weryfikator (ok. 1 tygodnia)
+
+- Łańcuch hashy, solenie, checkpointy, podpisy.
+- Odbiorcy checkpointów: plik i webhook.
+- Eksport i `glejt-verify`.
+- Testy własnościowe na manipulacje.
+
+Gotowe, gdy: przechodzi scenariusz 10, a weryfikator wykrywa każdą zmianę, usunięcie i przestawienie wpisu.
+
+### E3 — Trwałość i zatwierdzenia (ok. 2 tygodni)
+
+- Adapter Postgres i wspólny zestaw testów zgodności magazynu.
+- Zatwierdzenia: wniosek, przypięcie do hasha, wygaśnięcie, odrzucenie, ponowna walidacja.
+- Zapis intencji przed wykonaniem i odtwarzanie po restarcie.
+
+Gotowe, gdy: przechodzą scenariusze 2, 8, 9 i 11.
+
+### E4 — Tryb serwisowy (ok. 1,5 tygodnia)
+
+- Proces `glejt`: serwer MCP udostępniający zarejestrowane operacje.
+- Weryfikacja JWT.
+- API zatwierdzeń i polecenia CLI: lista oczekujących, zatwierdź, odrzuć.
+- Poświadczenia do systemów docelowych tylko w procesie Glejtu.
+
+Gotowe, gdy: przechodzą scenariusze 12 i 13, a gotowy klient MCP wykonuje scenariusz zwrotu wyłącznie przez Glejt.
+
+### E5 — Przykład, model zagrożeń, dokumentacja (ok. 1 tygodnia)
+
+- `examples/refund` z atrapami systemów. W CI model jest skryptowany, lokalnie można podpiąć prawdziwy.
+- `docs/threat-model.md`: granice zaufania, uprzywilejowany administrator, przejęty proces aplikacji, wstrzyknięcie poleceń przez treść, powtórzenie zatwierdzenia, przepisanie ledgera, wyciek klucza.
+- README z szybkim startem.
+
+Gotowe, gdy: osoba z zewnątrz klonuje repozytorium, uruchamia przykład w 10 minut i weryfikuje ledger offline.
+
+### E6 — Walidacja (równolegle, od E1)
+
+Opis w sekcji 10.
+
+## 9. Test akceptacyjny: zwrot
+
+Klient zgłasza reklamację i prosi o zwrot. Agent analizuje zgłoszenie i proponuje operację `refund.create`.
+
+| Nr | Scenariusz | Oczekiwany wynik | Etap |
+|---|---|---|---|
+| 1 | Zwrot poniżej progu | Wykonanie automatyczne, komplet dowodów | E1 |
+| 2 | Zwrot powyżej progu | Zawieszenie, wykonanie po zgodzie | E3 |
+| 3 | Niezweryfikowany klient | Odmowa | E1 |
+| 4 | Agent bez uprawnienia | Odmowa | E1 |
+| 5 | Powtórzone żądanie | Jedno wykonanie, ten sam wynik | E1 |
+| 6 | Brak zamówienia | Odmowa z powodem | E1 |
+| 7 | Naruszenie polityki | Odmowa i rekord dowodu | E1 |
+| 8 | Zgoda wygasła | Brak wykonania | E3 |
+| 9 | Restart w trakcie wykonania | Brak podwójnego zwrotu | E3 |
+| 10 | Zmodyfikowany wpis ledgera | Weryfikator zgłasza błąd | E2 |
+| 11 | Zmiana kwoty po uzyskaniu zgody | Zgoda nieważna, wymagana nowa | E3 |
+| 12 | Żądanie dla zamówienia innego tenanta | Odmowa | E4 |
+| 13 | Próba wywołania systemu płatności z pominięciem Glejtu | Niemożliwa, agent nie ma poświadczeń | E4 |
+
+Scenariusze 1–10 pochodzą z pierwotnego planu. Scenariusze 11–13 dodają to, czego tam brakowało.
+
+## 10. Walidacja
+
+Od E1 rozmowy z 3–5 zespołami, które mają agenta i operację, której boją się mu dać.
+
+Po MVP decyzja zależy od trzech pytań:
+
+1. Czy przynajmniej dwa zespoły podpięły Glejt pod własnego agenta w środowisku testowym?
+2. Co je zatrzymało: brak adaptera, brak interfejsu zatwierdzeń, brak języka polityk, czy brak potrzeby?
+3. Kto w firmie chce za to zapłacić i za co konkretnie?
+
+Odpowiedzi ustalają kolejność prac z sekcji 12. Jeśli nikt nie podepnie, zmieniamy pozycjonowanie przed dopisaniem kolejnych funkcji.
+
+## 11. Ryzyka
+
+- **Pokrycie z istniejącymi narzędziami.** Microsoft Agent Governance Toolkit sprawdza wywołania narzędzi względem polityk, a kilka małych projektów podpisuje łańcuch dowodów. Glejt wyróżnia połączenie w jednym kontrakcie uprawnień, trwałych zatwierdzeń, idempotencji i dowodu. Przegląd w E0 ma to potwierdzić albo podważyć.
+- **Tryb biblioteki bywa brany za zabezpieczenie.** Dokumentacja i przykład domyślnie pokazują tryb serwisowy.
+- **Rozrost zakresu.** Każda funkcja spoza sekcji 4 wymaga dowodu z walidacji.
+- **Zamrożenie formatu za wcześnie.** Wersjonowanie schematów od początku, stabilność obiecana dopiero po walidacji.
+- **Nazwa.** Znaki towarowe i domeny nie zostały jeszcze sprawdzone.
+
+## 12. Po MVP
+
+Kandydaci w kolejności domyślnej, do zmiany po walidacji:
+
+1. Adapter polityk Cedar.
+2. Interfejs zatwierdzeń: prosta strona lub Slack.
+3. Przekazywanie do istniejących serwerów MCP (Glejt jako proxy przed cudzymi narzędziami).
+4. Adaptery do frameworków agentowych.
+5. Dostawca kluczy KMS.
+6. Polityki zależne od pochodzenia danych: operacja z argumentami z niezaufanej treści wymaga zgody.
+7. Kompensacje.
+8. Dowody Merkle'a i kotwiczenie w zewnętrznym logu.
+9. Jednoplikowy sidecar, jeśli pomiary lub wdrożenia tego wymagają.
+10. Płaszczyzna zarządzania (dawne Studio).
+
+## 13. Co zostaje z pierwotnego planu
+
+- Zasada „probabilistyczna inteligencja, deterministyczne wykonanie".
+- Pola kontraktu decyzji.
+- Zastrzeżenia do ledgera: łańcuch hashy nie dowodzi prawdziwości danych, wrażliwe dane poza ledgerem, żadnej własnej kryptografii.
+- Zakaz zapisywania toku rozumowania modelu.
+- Scenariusz zwrotu jako główny test integracyjny.
+- Lista wyłączeń z pierwszego wydania (blockchain, ZK, własny konsensus, silnik rozproszonych workflow).
