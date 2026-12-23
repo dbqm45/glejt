@@ -2,7 +2,7 @@
 
 **Glejt pilnuje, żeby asystent AI nie zrobił w Twojej firmie niczego ważnego bez pozwolenia — i zostawia po każdym działaniu dowód, co się stało.**
 
-> Projekt jest w budowie. Opis poniżej mówi, jak Glejt ma działać. W testach działa już sprawdzanie reguł, zgoda drugiej osoby, zapis w bazie danych, dokańczanie operacji po awarii i wykrywanie podmiany dowodów. Brakuje jeszcze osobnego programu, do którego podłącza się agenta, oraz gotowego przykładu. Nie da się go jeszcze zainstalować.
+> Projekt jest w budowie. Opis poniżej mówi, jak Glejt ma działać. W testach działa już sprawdzanie reguł, zgoda drugiej osoby, zapis w bazie danych, dokańczanie operacji po awarii, wykrywanie podmiany dowodów oraz osobny program, do którego podłącza się asystenta i który jako jedyny ma dostęp do systemów firmy. Brakuje jeszcze gotowego przykładu i instrukcji krok po kroku. Nie da się go jeszcze zainstalować.
 
 ## Jaki problem rozwiązuje
 

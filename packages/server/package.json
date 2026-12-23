@@ -1,0 +1,36 @@
+{
+  "name": "@glejt/server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Glejt as a separate process: operations over MCP, approvals over HTTP, credentials kept away from the agent.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "glejt": "./dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@glejt/core": "workspace:*",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "jose": "^6.3.1"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "zod": "^4.2.0"
+  }
+}

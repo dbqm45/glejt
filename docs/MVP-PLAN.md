@@ -302,12 +302,36 @@ Ustalenia z E3:
 
 ### E4 — Tryb serwisowy (ok. 1,5 tygodnia)
 
-- Proces `glejt`: serwer MCP udostępniający zarejestrowane operacje.
-- Weryfikacja JWT.
-- API zatwierdzeń i polecenia CLI: lista oczekujących, zatwierdź, odrzuć.
-- Poświadczenia do systemów docelowych tylko w procesie Glejtu.
+- [x] Proces `glejt`: serwer MCP udostępniający zarejestrowane operacje.
+- [x] Weryfikacja JWT.
+- [x] API zatwierdzeń i polecenia CLI: lista oczekujących, zatwierdź, odrzuć.
+- [x] Poświadczenia do systemów docelowych tylko w procesie Glejtu.
 
-Gotowe, gdy: przechodzą scenariusze 12 i 13, a gotowy klient MCP wykonuje scenariusz zwrotu wyłącznie przez Glejt.
+Gotowe, gdy: przechodzą scenariusze 12 i 13, a gotowy klient MCP wykonuje scenariusz zwrotu wyłącznie przez Glejt. **Stan: przechodzą.** Testy są w `packages/server/src`. Plik `process.test.ts` uruchamia zbudowany program `glejt` jako osobny proces przed atrapą systemu płatności, a agentem jest oficjalny klient MCP.
+
+Ustalenia z E4:
+
+- Pakiet `@glejt/server` opiera się na oficjalnej bibliotece MCP (`@modelcontextprotocol/server`, wersja 2) i na bibliotece `jose` do sprawdzania tokenów. Agent łączy się przez HTTP pod adresem `/mcp`. Serwer nie trzyma sesji: każde żądanie niesie token i jest sprawdzane od nowa.
+- Konfiguracja to plik JavaScript, który eksportuje wynik `defineConfig()`: gdzie trzymać dane, jakie operacje zarejestrować, kto wystawia tokeny i jakie agenty mogą się łączyć. Błędy konfiguracji są wypisywane wszystkie naraz, przed startem.
+- Są dwa wejścia i dwa rodzaje tokenów: `/mcp` dla agentów i `/v1/...` dla ludzi, którzy zatwierdzają. Każde wymaga tokenu wystawionego dla innego odbiorcy (`aud`), a konfiguracja z tym samym odbiorcą dla obu jest odrzucana. Token ważny na obu wejściach nie jest przyjmowany na żadnym. Dzięki temu token, który dostał agent, nie pozwala zatwierdzić tego, o co agent poprosił.
+- Tenant, osoba i jej uprawnienia pochodzą wyłącznie z podpisanego tokenu. Niczego z argumentów ani od agenta jądro nie traktuje jako tożsamości (scenariusz 12: zamówienie innego tenanta po prostu „nie istnieje", a próba podania tenanta w argumentach jest odrzucana jako błędne dane).
+- Token nie opisuje agenta. Mówi tylko, której aplikacji został wydany (`client_id` albo `azp`), a nazwę, wersję i uprawnienia agenta serwer bierze ze swojej konfiguracji. Token wydany nieznanej aplikacji jest odrzucany.
+- Przyjmowane są tylko podpisy kluczem publicznym (domyślnie RS256, PS256, ES256, EdDSA). Tokeny „bez podpisu" i podpisane wspólnym sekretem są odrzucane, a konfiguracja z kluczem prywatnym lub sekretem w miejscu kluczy publicznych nie uruchomi serwera. Klucze można pobierać tylko przez HTTPS (wyjątek: ten sam komputer).
+- Przy odmowie wpuszczenia wołający dostaje jedno ogólne zdanie. Dokładny powód trafia do dziennika operatora.
+- Każda zarejestrowana operacja jest narzędziem MCP. Nazwa narzędzia to nazwa operacji z `_` zamiast `.` (wiele modeli nie przyjmuje kropek); dwie operacje, które dałyby tę samą nazwę, zatrzymują start. Opis argumentów powstaje ze schematu kontraktu.
+- Argumentów nie sprawdza warstwa MCP, tylko jądro. Dzięki temu także wywołanie z błędnymi danymi kończy się odmową z dowodem. Z tego samego powodu każdy wpuszczony agent widzi wszystkie operacje: brak uprawnienia to odmowa w jądrze, a nie ciche ukrycie narzędzia.
+- Gdy operacja czeka na zgodę, agent dostaje wynik `awaiting_approval` z wyraźną informacją, że nic się jeszcze nie stało i że nie należy powtarzać żądania. Stan może później sprawdzić narzędziem `glejt_execution_status`, ale tylko dla operacji, o które sam prosił w imieniu tej samej osoby.
+- Agent nie dostaje hasha propozycji. Dostaje go tylko zatwierdzający, razem z pełnymi argumentami.
+- Na zewnątrz wychodzą tylko komunikaty napisane z myślą o czytelniku: przez jądro, przez autora operacji (powód odmowy) i przez osobę decydującą (powód odrzucenia). Treść błędów rzuconych przez handler, warunek czy politykę zostaje w procesie i w magazynie, a agent dostaje ogólne zdanie. Lista działa „od dozwolonych": nowy, nieznany rodzaj błędu domyślnie też nie wycieknie.
+- API dla zatwierdzających: `GET /v1/approvals`, `POST /v1/approvals/{id}/approve` (z hashem propozycji), `POST /v1/approvals/{id}/reject`, `POST /v1/executions/{id}/reconcile`. Odpowiedzi: 200, gdy decyzja została przyjęta (także wtedy, gdy po zgodzie operacja okazała się już niedozwolona); 403 przy braku uprawnienia lub próbie zatwierdzenia własnego wniosku; 404 dla nieistniejącej operacji i dla operacji innego tenanta; 409, gdy hash się nie zgadza albo wniosek jest już rozstrzygnięty. `GET /healthz` nie wymaga tokenu.
+- Polecenia: `glejt serve`, `glejt approvals list | approve | reject`, `glejt reconcile`. Zatwierdzenie wymaga podania hasha propozycji (`--digest`), który pokazuje lista. Token pochodzi ze zmiennej `GLEJT_TOKEN` albo z pliku, nigdy z wiersza poleceń, i nie jest wysyłany nieszyfrowanym połączeniem poza własny komputer. Komunikaty są pisane zwykłymi zdaniami; kod wyjścia 0 oznacza „zrobione", 1 „nie zrobione, powód w odpowiedzi", 2 „polecenie nie mogło się wykonać".
+- Proces `glejt` sam robi porządki, o których mowa w E3: przy starcie podejmuje operacje porzucone przez poprzedni proces, a potem co 30 sekund zamyka przeterminowane wnioski i szuka porzuconych operacji. Przy zatrzymaniu kończy bieżące żądania i podpisuje niepodpisaną końcówkę ledgera.
+- Przed wykonaniem operacji, która czekała, serwer bierze uprawnienia agenta z bieżącej konfiguracji (usunięty agent oznacza odmowę), a uprawnienia osoby z funkcji `refreshPrincipal`, jeśli wdrożenie ją poda. Bez niej używa uprawnień z tokenu, z którym złożono wniosek.
+- Co dokładnie znaczy scenariusz 13: klucz do systemu płatności dostaje wyłącznie proces Glejtu, więc agent, który ma tylko swój token, nie zrobi nic poza Glejtem. Test sprawdza obie strony: wywołanie systemu płatności bez klucza i z tokenem agenta kończy się odmową, a klucz nie pojawia się w żadnej odpowiedzi dla agenta ani zatwierdzającego, ani w dzienniku, nawet gdy błąd handlera go cytuje. Glejt nie obroni wdrożenia, w którym ktoś da ten sam klucz także agentowi.
+- Sprawdzone także na żywo, poza testami: zbudowany serwer na PostgreSQL został zabity sygnałem SIGKILL zaraz po wysłaniu płatności. Po ponownym uruchomieniu sam dokończył operację (jedna płatność u „dostawcy"), powtórzone żądanie agenta dostało zapisany wynik, zgoda z błędnym hashem została odrzucona, a poprawna wykonała czekający zwrot. Ledger po zatrzymaniu serwera weryfikuje się w całości.
+- Do modelu zagrożeń (E5): treść błędu handlera trafia do magazynu i do rekordu dowodu, czyli widzą ją osoby z dostępem do ledgera. Handler nie powinien umieszczać sekretów w komunikatach błędów.
+- Serwer nie szyfruje połączeń i domyślnie słucha tylko na własnym komputerze. Wystawiony dalej wymaga pośrednika z TLS; program ostrzega, gdy słucha szerzej.
+- Świadomie poza E4: ograniczanie liczby żądań, ogłaszanie metadanych OAuth dla klientów MCP, ukrywanie narzędzi przed agentami bez uprawnień, połączenie przez standardowe wejście i wyjście (stdio), odczyt dowodów przez HTTP oraz własna strona do zatwierdzania (sekcja 13).
 
 ### E5 — Przykład, model zagrożeń, dokumentacja (ok. 1 tygodnia)
 
