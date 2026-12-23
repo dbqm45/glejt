@@ -14,7 +14,7 @@ import { resultOf } from "./testing/world.js";
 // the provider, the agent and the person who approves.
 
 const run = promisify(execFile);
-const BIN = fileURLToPath(new URL("../dist/bin.js", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/glejt.js", import.meta.url));
 const CONFIG = fileURLToPath(new URL("./testing/fixtures/payments.config.mjs", import.meta.url));
 
 /** The payment provider's key. Only the Glejt process is given it. */

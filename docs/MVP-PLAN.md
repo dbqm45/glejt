@@ -344,7 +344,7 @@ Gotowe, gdy:
 - osoba z zewnątrz klonuje repozytorium, uruchamia przykład w 10 minut i weryfikuje ledger offline,
 - osoba nietechniczna po przeczytaniu README potrafi własnymi słowami powiedzieć, do czego Glejt służy i jakie reguły ustaliłaby u siebie.
 
-**Stan: część, którą da się sprawdzić bez ludzi, przechodzi.** Świeży klon repozytorium, instalacja, budowanie i `pnpm demo` z weryfikacją ledgera zajmują razem poniżej dwóch minut na czystym środowisku. Oba kryteria mówią jednak o prawdziwych osobach: próba z kimś z zewnątrz i z kimś nietechnicznym jest jeszcze do wykonania i należy do walidacji (E6).
+**Stan: część, którą da się sprawdzić bez ludzi, przechodzi.** Na świeżym klonie repozytorium instalacja, budowanie, `pnpm demo` i weryfikacja ledgera zajęły razem kilkanaście sekund. Pomiar był w środowisku, w którym pakiety zależności były już pobrane; na nowym komputerze dojdzie czas ich ściągnięcia. Oba kryteria mówią jednak o prawdziwych osobach: próba z kimś z zewnątrz i z kimś nietechnicznym jest jeszcze do wykonania i należy do walidacji (E6).
 
 Ustalenia z E5:
 
@@ -355,6 +355,7 @@ Ustalenia z E5:
 - Ledger zawiera osoby, operacje, decyzje i skróty. Argumenty i wyniki są w nim jako skróty, nie otwartym tekstem. Demo pokazuje zapis „własnymi słowami" (kto prosił, kto się zgodził, co odrzucono), a README przykładu tłumaczy, czym są skróty.
 - Przykład jest testowany tak, jak uruchamia go nowa osoba: na zbudowanych programach w osobnych procesach (`examples/refund/src/example.test.ts`). Testy, które uruchamiają zbudowane programy, korzystają teraz z jednego wspólnego budowania przed całym przebiegiem (`vitest.global-setup.ts`), zamiast budować każdy osobno i wchodzić sobie w drogę.
 - Próba „na żywo" znalazła błąd, którego testy nie widziały: rozmowa z asystentem kończyła się, zanim obsłużyła wiadomości podane hurtem. Poprawione.
+- Próba na świeżym klonie pokazała, że pierwsza instalacja wypisywała dziesięć ostrzeżeń „Failed to create bin", bo polecenia `glejt` i `glejt-verify` wskazywały na pliki, które powstają dopiero przy budowaniu. Polecenia wskazują teraz na małe pliki w repozytorium (`packages/*/bin`), które uruchamiają zbudowany program, a przed zbudowaniem mówią, co zrobić.
 - README ma dwie części. Pierwsza, bez pojęć technicznych, doszła o pięć pytań, którymi ustala się reguły dla własnego procesu, o zaproszenie do uruchomienia przykładu i o listę tego, czego Glejt nie załatwi. Druga to szybki start, schemat, kontrakt operacji, konfiguracja wdrożenia, polecenia, dwa tryby i pakiety. Fragmenty kodu z README zostały sprawdzone kompilatorem względem prawdziwych pakietów.
 - Ryzyko „tryb biblioteki bywa brany za zabezpieczenie": szybki start, przykład i lista kontrolna pokazują tryb serwisowy, a README i model zagrożeń mówią wprost, że biblioteka nie jest granicą bezpieczeństwa.
 - Model zagrożeń nazywa wprost granice ochrony. Najważniejsze: wstrzyknięte polecenie może doprowadzić do operacji, która jest dozwolona i mieści się w progu „bez pytania"; Glejt nie chroni systemów firmy przed własnym administratorem, który ma ich klucze; przepisanie albo cofnięcie ledgera przez kogoś z kluczem podpisującym wykrywa tylko kopia checkpointów poza systemem; treść błędu handlera trafia do bazy i do ledgera.

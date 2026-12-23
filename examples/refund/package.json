@@ -11,7 +11,7 @@
     "start": "node dist/start.js",
     "chat": "node dist/chat.js",
     "as": "node dist/as.js",
-    "verify": "node ../../packages/ledger/dist/bin.js",
+    "verify": "glejt-verify",
     "token": "node dist/token.js"
   },
   "dependencies": {

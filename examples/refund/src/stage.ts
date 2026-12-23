@@ -10,9 +10,9 @@ import { loginSystem, type LoginSystem } from "./identity.js";
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 /** The `glejt` program, as built from this repository. */
-export const GLEJT = here("../../../packages/server/dist/bin.js");
+export const GLEJT = here("../../../packages/server/bin/glejt.js");
 /** The `glejt-verify` program, as built from this repository. */
-export const GLEJT_VERIFY = here("../../../packages/ledger/dist/bin.js");
+export const GLEJT_VERIFY = here("../../../packages/ledger/bin/glejt-verify.js");
 const CONFIG = here("../dist/glejt.config.js");
 
 /** A directory under `examples/refund/.data`, which is never committed. */

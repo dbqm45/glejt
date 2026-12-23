@@ -13,9 +13,10 @@
     }
   },
   "bin": {
-    "glejt-verify": "./dist/bin.js"
+    "glejt-verify": "./bin/glejt-verify.js"
   },
   "files": [
+    "bin",
     "dist"
   ],
   "scripts": {

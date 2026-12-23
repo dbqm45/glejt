@@ -13,9 +13,10 @@
     }
   },
   "bin": {
-    "glejt": "./dist/bin.js"
+    "glejt": "./bin/glejt.js"
   },
   "files": [
+    "bin",
     "dist"
   ],
   "scripts": {
