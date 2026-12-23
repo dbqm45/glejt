@@ -1,0 +1,25 @@
+{
+  "name": "@glejt/ledger",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tamper-evident ledger for Glejt: hash chain, signed checkpoints and an offline verifier.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "glejt-verify": "./bin/glejt-verify.js"
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  }
+}

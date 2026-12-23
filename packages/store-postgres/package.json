@@ -1,0 +1,29 @@
+{
+  "name": "@glejt/store-postgres",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PostgreSQL store for Glejt: executions, approvals and the ledger survive a restart.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@glejt/core": "workspace:*",
+    "@glejt/ledger": "workspace:*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
+  }
+}
