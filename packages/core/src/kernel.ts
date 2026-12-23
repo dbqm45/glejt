@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { hashCanonical, type JsonObject, type JsonValue } from "@glejt/ledger";
 import type * as z from "zod";
 import type { Checkpointer } from "./checkpointer.js";
-import type { Capability, CheckContext, ErasedCapability, PolicyDecision } from "./capability.js";
+import type {
+  Capability,
+  CheckContext,
+  ErasedCapability,
+  PolicyDecision,
+  Risk,
+} from "./capability.js";
 import { OutcomeUnknownError, StateConflictError } from "./errors.js";
 import type { EvidenceDraft, EvidenceRecord, EvidenceType } from "./evidence.js";
 import type { AgentIdentity, Principal } from "./identity.js";
@@ -127,6 +133,17 @@ export interface RecoveryReport {
 
 export type Identity = { readonly principal: Principal; readonly agent: AgentIdentity };
 
+/** What a registered capability looks like from outside: enough to offer it to an agent. */
+export interface CapabilityInfo {
+  readonly name: string;
+  readonly version: string;
+  readonly description?: string;
+  readonly risk: Risk;
+  readonly permissions: readonly string[];
+  /** Schema of the arguments. */
+  readonly input: z.ZodType;
+}
+
 export interface KernelOptions {
   /** Defaults to an in-memory store, which loses everything on restart. */
   readonly store?: Store;
@@ -243,6 +260,18 @@ export class Kernel {
 
     const paramsHash = hashCanonical(toJsonValue(params ?? null));
     this.#capabilities.set(erased.name, { capability: erased, params, paramsHash });
+  }
+
+  /** The registered capabilities, in the order they were registered. */
+  listCapabilities(): CapabilityInfo[] {
+    return [...this.#capabilities.values()].map(({ capability }) => ({
+      name: capability.name,
+      version: capability.version,
+      ...(capability.description !== undefined && { description: capability.description }),
+      risk: capability.risk,
+      permissions: [...capability.permissions],
+      input: capability.input,
+    }));
   }
 
   /**

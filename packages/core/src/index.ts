@@ -17,6 +17,7 @@ export {
   createKernel,
   Kernel,
   type ApprovalDecision,
+  type CapabilityInfo,
   type DecisionOutcome,
   type Identity,
   type KernelOptions,

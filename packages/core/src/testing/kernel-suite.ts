@@ -634,6 +634,24 @@ export function kernelSuite(
   });
 
   describe("registration", () => {
+    it("lists what is registered, without the parts that do the work", async () => {
+      const { kernel } = await setup();
+
+      const [info, ...rest] = kernel.listCapabilities();
+
+      expect(rest).toEqual([]);
+      expect(info).toEqual({
+        name: "refund.create",
+        version: "1.0.0",
+        description: "Refund a paid order to the customer.",
+        risk: "high",
+        permissions: ["refund:create"],
+        input: expect.anything() as unknown,
+      });
+      expect(info?.input.safeParse({ orderId: "ord_1", amount: 5 }).success).toBe(true);
+      expect(info?.input.safeParse({ orderId: "ord_1" }).success).toBe(false);
+    });
+
     it("refuses a second capability with the same name", async () => {
       const { shop, kernel } = await setup();
 
