@@ -176,6 +176,9 @@ Każdy ma test, a tam, gdzie to możliwe, test własnościowy.
 | Polityki | Funkcje TypeScript i wersjonowane parametry | Wystarcza do walidacji. Cedar jako pierwszy adapter po MVP. |
 | Magazyn | Port, adapter Postgres, adapter w pamięci | Jeden wspólny zestaw testów zgodności dla obu adapterów. |
 | Kryptografia | SHA-256 i Ed25519 z `node:crypto`, kanonizacja RFC 8785 | Bez własnych algorytmów i bez dodatkowych zależności. |
+| Nazwy pól zatwierdzeń | Zgodne z ADR-0030 z Agent Governance Toolkit: `action_digest`, `approval_request_id`, `expires_at`, `policy_decision_id` | Ten sam sposób liczenia skrótu (SHA-256 z RFC 8785), więc zgodność kosztuje niewiele i ułatwia późniejszą integrację. |
+| Format checkpointu | Kształt C2SP signed-note / tlog-checkpoint (pochodzenie, rozmiar, hash czoła, podpis Ed25519). Do potwierdzenia w E2 po lekturze specyfikacji. | Istniejący format z gotowymi narzędziami zamiast własnego. |
+| Format potwierdzeń | Wewnętrznie RFC 8785 + Ed25519. Eksport do formatu ze szkicu IETF dopiero po MVP. | Żaden szkic nie jest przyjęty, a ten zmienił się między wersjami -00 i -01. |
 | Klucze | Port, w MVP klucz z pliku lub zmiennej środowiskowej | KMS po MVP. |
 | Monorepo | pnpm workspaces | Turborepo nie jest potrzebne przy czterech pakietach. |
 | Testy | Vitest, fast-check | Testy własnościowe dla niezmienników i ledgera. |
@@ -191,7 +194,8 @@ Szacunki zakładają jedną osobę na pełny etat. To orientacja, nie zobowiąza
 - [x] pnpm workspace, TypeScript strict, Vitest, ESLint, Prettier, CI.
 - [x] Licencja Apache-2.0.
 - [x] Pierwszy pakiet `@glejt/ledger` z kanonicznym JSON-em (RFC 8785) i hashem SHA-256. Na nim oprą się hash propozycji i wpisy ledgera.
-- [ ] Przegląd Microsoft Agent Governance Toolkit i szkicu IETF „Agent Action Receipts": co powielamy, a co można przejąć (zwłaszcza format potwierdzeń).
+- [x] Przegląd Microsoft Agent Governance Toolkit. Wyniki w sekcji 11.
+- [ ] Lektura szkicu IETF „Agent Action Receipts" w oryginale. Dotąd znany tylko z drugiej ręki; do zrobienia przed E2.
 - [ ] Rezerwacja nazwy: organizacja GitHub, organizacja npm `@glejt`, crates.io, domena. *(właściciel projektu)*
 - [ ] Zmiana nazwy repozytorium z `aegis-ai` na `glejt`. *(właściciel projektu)*
 
@@ -283,12 +287,38 @@ Po MVP decyzja zależy od trzech pytań:
 
 Odpowiedzi ustalają kolejność prac z sekcji 12. Jeśli nikt nie podepnie, zmieniamy pozycjonowanie przed dopisaniem kolejnych funkcji.
 
-## 11. Ryzyka
+## 11. Przegląd istniejących rozwiązań (E0)
 
-- **Pokrycie z istniejącymi narzędziami.** Microsoft Agent Governance Toolkit sprawdza wywołania narzędzi względem polityk, a kilka małych projektów podpisuje łańcuch dowodów. Glejt wyróżnia połączenie w jednym kontrakcie uprawnień, trwałych zatwierdzeń, idempotencji i dowodu. Przegląd w E0 ma to potwierdzić albo podważyć.
+Stan na grudzień 2026. Źródłem dla Agent Governance Toolkit (AGT) było jego repozytorium. Szkic IETF nie został przeczytany w oryginale, więc informacje o nim są z drugiej ręki.
+
+### Co AGT już ma
+
+- Zatwierdzenie przez człowieka przypięte do argumentów wywołania: skrót SHA-256 z kanonicznego JSON-a, wygaśnięcie, jednorazowe użycie. Tylko w Pythonie.
+- Polityki sprawdzane przed wywołaniem narzędzia, w plikach YAML, Rego lub Cedar.
+- Dziennik z łańcuchem hashy w Pythonie i TypeScripcie.
+- SDK w pięciu językach, licencja MIT, 6,9 tys. gwiazdek.
+
+### Czego AGT nie ma
+
+- **Trwałego magazynu zatwierdzeń.** Jest interfejs i wersja w pamięci; produkcyjny magazyn każdy pisze sam.
+- **Idempotencji i odtwarzania po awarii.** Dokumentacja mówi wprost, że AGT nie sprawdza, czy operacja się powiodła.
+- **Typowanych kontraktów w kodzie.** Polityki są zewnętrznymi plikami i oceniają tylko kontekst podany przez aplikację.
+- **Zatwierdzeń w TypeScripcie.** SDK dla TypeScriptu ich nie opisuje.
+- **Weryfikatora jako narzędzia.** Dziennik w TypeScripcie nie ma podpisów, a w Pythonie weryfikacja wymaga wspólnego sekretu.
+
+### Wniosek
+
+Samo „zatwierdzenie przypięte do argumentów" i „łańcuch hashy" nie wyróżniają Glejtu. Wyróżnia go to, co jest w E3 i E2: trwałe zatwierdzenia, idempotentne wykonanie z odtwarzaniem po awarii, kontrakty z warunkami sprawdzającymi dane aplikacji oraz podpisany ledger z samodzielnym weryfikatorem — wszystko w TypeScripcie. Zakres MVP zostaje bez zmian, a E3 jest jego najważniejszą częścią.
+
+AGT ma punkty rozszerzeń (`ApprovalStore`, `AuditSink`), więc Glejt może go też uzupełniać, a nie tylko z nim konkurować.
+
+## 11a. Ryzyka
+
+- **Pokrycie z AGT może rosnąć.** Luki opisane wyżej są dziś otwarte, ale AGT jest aktywnie rozwijany. Wydania zwolniły (ostatnie w czerwcu i sierpniu 2026), co nie gwarantuje, że tak zostanie.
 - **Tryb biblioteki bywa brany za zabezpieczenie.** Dokumentacja i przykład domyślnie pokazują tryb serwisowy.
 - **Rozrost zakresu.** Każda funkcja spoza sekcji 4 wymaga dowodu z walidacji.
 - **Zamrożenie formatu za wcześnie.** Wersjonowanie schematów od początku, stabilność obiecana dopiero po walidacji.
+- **Formaty potwierdzeń są nieustalone.** Istnieje kilka konkurencyjnych szkiców IETF i żaden nie jest przyjęty.
 - **Nazwa.** Znaki towarowe i domeny nie zostały jeszcze sprawdzone.
 
 ## 12. Po MVP
@@ -298,7 +328,7 @@ Kandydaci w kolejności domyślnej, do zmiany po walidacji:
 1. Adapter polityk Cedar.
 2. Interfejs zatwierdzeń: prosta strona lub Slack.
 3. Przekazywanie do istniejących serwerów MCP (Glejt jako proxy przed cudzymi narzędziami).
-4. Adaptery do frameworków agentowych.
+4. Adaptery do frameworków agentowych oraz do AGT: Glejt jako trwały magazyn zatwierdzeń i odbiorca dziennika.
 5. Dostawca kluczy KMS.
 6. Polityki zależne od pochodzenia danych: operacja z argumentami z niezaufanej treści wymaga zgody.
 7. Kompensacje.
