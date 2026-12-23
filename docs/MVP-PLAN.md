@@ -285,7 +285,7 @@ Po MVP decyzja zależy od trzech pytań:
 2. Co je zatrzymało: brak adaptera, brak interfejsu zatwierdzeń, brak języka polityk, czy brak potrzeby?
 3. Kto w firmie chce za to zapłacić i za co konkretnie?
 
-Odpowiedzi ustalają kolejność prac z sekcji 12. Jeśli nikt nie podepnie, zmieniamy pozycjonowanie przed dopisaniem kolejnych funkcji.
+Odpowiedzi ustalają kolejność prac z sekcji 13. Jeśli nikt nie podepnie, zmieniamy pozycjonowanie przed dopisaniem kolejnych funkcji.
 
 ## 11. Przegląd istniejących rozwiązań (E0)
 
@@ -312,7 +312,7 @@ Samo „zatwierdzenie przypięte do argumentów" i „łańcuch hashy" nie wyró
 
 AGT ma punkty rozszerzeń (`ApprovalStore`, `AuditSink`), więc Glejt może go też uzupełniać, a nie tylko z nim konkurować.
 
-## 11a. Ryzyka
+## 12. Ryzyka
 
 - **Pokrycie z AGT może rosnąć.** Luki opisane wyżej są dziś otwarte, ale AGT jest aktywnie rozwijany. Wydania zwolniły (ostatnie w czerwcu i sierpniu 2026), co nie gwarantuje, że tak zostanie.
 - **Tryb biblioteki bywa brany za zabezpieczenie.** Dokumentacja i przykład domyślnie pokazują tryb serwisowy.
@@ -321,7 +321,7 @@ AGT ma punkty rozszerzeń (`ApprovalStore`, `AuditSink`), więc Glejt może go t
 - **Formaty potwierdzeń są nieustalone.** Istnieje kilka konkurencyjnych szkiców IETF i żaden nie jest przyjęty.
 - **Nazwa.** Znaki towarowe i domeny nie zostały jeszcze sprawdzone.
 
-## 12. Po MVP
+## 13. Po MVP
 
 Kandydaci w kolejności domyślnej, do zmiany po walidacji:
 
@@ -336,7 +336,7 @@ Kandydaci w kolejności domyślnej, do zmiany po walidacji:
 9. Jednoplikowy sidecar, jeśli pomiary lub wdrożenia tego wymagają.
 10. Płaszczyzna zarządzania (dawne Studio).
 
-## 13. Co zostaje z pierwotnego planu
+## 14. Co zostaje z pierwotnego planu
 
 - Zasada „probabilistyczna inteligencja, deterministyczne wykonanie".
 - Pola kontraktu decyzji.
