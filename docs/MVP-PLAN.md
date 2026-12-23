@@ -88,46 +88,72 @@ Oba tryby używają tego samego jądra i tych samych testów.
 propose(capability, input, principal, agent)
   1. walidacja wejścia względem schematu
   2. hash propozycji z kanonicznego JSON-a
-  3. idempotencja: znany klucz → zwrot zapisanego wyniku
-  4. uprawnienia: część wspólna praw użytkownika i agenta musi zawierać wymagane
+  3. tożsamość i uprawnienia: zweryfikowany użytkownik; część wspólna praw
+     użytkownika i agenta musi zawierać wymagane
+  4. idempotencja: znany klucz → zwrot zapisanego wyniku
   5. warunki wstępne: wiążą argumenty ze zweryfikowanym kontekstem
-  6. reguła zatwierdzenia: automatycznie | wymaga zgody | odmowa
+  6. polityka: automatycznie | wymaga zgody | odmowa
   7. [zgoda] zawieszenie w trwałym stanie do decyzji lub wygaśnięcia
-  8. ponowne sprawdzenie kroków 4–5 tuż przed wykonaniem
+  8. ponowne sprawdzenie kroków 3 i 5 tuż przed wykonaniem
   9. zapis intencji → wywołanie handlera → zapis wyniku
 ```
+
+Uprawnienia są sprawdzane przed idempotencją. Dzięki temu ktoś, kto stracił uprawnienie, nie dostanie zapisanego wyniku wcześniejszej operacji.
 
 Każde przejście stanu tworzy rekord dowodu i wpis w ledgerze.
 
 Stany: `proposed`, `denied`, `awaiting_approval`, `rejected`, `expired`, `authorized`, `executing`, `succeeded`, `failed`, `outcome_unknown`.
 
-### Kontrakt (szkic API)
+### Kontrakt
 
 ```ts
 export const createRefund = defineCapability({
   name: "refund.create",
   version: "1.0.0",
   risk: "high",
-  input: z.object({
-    orderId: z.string(),
-    amount: z.number().positive(),
-    reason: z.string(),
+  input: z.strictObject({
+    orderId: z.string().min(1),
+    amount: z.number().int().positive(),
+    reason: z.string().max(200).optional(),
   }),
-  output: z.object({ refundId: z.string() }),
+  output: z.strictObject({ refundId: z.string(), amount: z.number() }),
+  params: z.strictObject({
+    autoApproveUpTo: z.number().nonnegative(),
+    maxAmount: z.number().positive(),
+  }),
   permissions: ["refund:create"],
-  preconditions: [orderBelongsToPrincipal, amountWithinOrderTotal],
-  approval: ({ input, params }) =>
-    input.amount > params.autoRefundLimit
-      ? { required: true, approverPermission: "refund:approve", expiresIn: "24h" }
-      : { required: false },
-  idempotencyKey: ({ input }) => `refund:${input.orderId}`,
+  preconditions: [
+    {
+      name: "order_belongs_to_customer",
+      check: ({ input, principal }) =>
+        orders.get(input.orderId)?.customerId === principal.subject
+          ? { ok: true }
+          : { ok: false, reason: "The order belongs to a different customer" },
+    },
+  ],
+  policy: ({ input, params }) => {
+    if (input.amount > params.maxAmount) {
+      return { decision: "deny", reason: "The amount is above the refund limit" };
+    }
+    if (input.amount > params.autoApproveUpTo) {
+      return {
+        decision: "require_approval",
+        approverPermission: "refund:approve",
+        expiresInMs: 3_600_000,
+      };
+    }
+    return { decision: "auto" };
+  },
+  idempotencyKey: ({ input }) => `refund:${input.orderId}:${input.amount}`,
   limits: { timeoutMs: 10_000 },
   handler: (input, ctx) =>
     payments.refund(input, { idempotencyKey: ctx.idempotencyKey }),
 });
+
+kernel.register(createRefund, { params: { autoApproveUpTo: 100, maxAmount: 1_000 } });
 ```
 
-Progi (`params`) są konfiguracją organizacji. Mają wersję, a ich hash trafia do dowodu. Kształt API jest poglądowy i zostanie zamrożony dopiero po E1.
+Progi (`params`) są konfiguracją organizacji podawaną przy rejestracji. Ich hash wchodzi do hasha propozycji i trafia do dowodu. Tak wygląda API po E1. Może się jeszcze zmienić przy zatwierdzeniach (E3) i zostanie zamrożone przed pierwszym wydaniem.
 
 ### Tożsamość
 
@@ -197,22 +223,33 @@ Szacunki zakładają jedną osobę na pełny etat. To orientacja, nie zobowiąza
 - [x] Przegląd Microsoft Agent Governance Toolkit. Wyniki w sekcji 11.
 - [ ] Lektura szkicu IETF „Agent Action Receipts" w oryginale. Dotąd znany tylko z drugiej ręki; do zrobienia przed E2.
 - [x] Zmiana nazwy repozytorium z `aegis-ai` na `glejt`.
-- [ ] Rezerwacja nazwy: organizacja npm `glejt` (daje zakres `@glejt`) i domena. *(właściciel projektu)*
+- [x] Organizacja npm `glejt`, która daje zakres `@glejt`.
+- [ ] Domena. *(właściciel projektu)*
 
 crates.io pomijamy: MVP nie zawiera kodu w Ruście, a zasady crates.io nie pozwalają trzymać nazwy bez działającego pakietu. Nazwę `glejt` bez zakresu na npm zajmie pierwszy prawdziwy pakiet.
 
-Pakiety mają `"private": true`, dopóki organizacja npm `@glejt` nie jest zarezerwowana.
+Pakiety mają `"private": true` do pierwszego wydania. Publikacja nastąpi, gdy API będzie zamrożone.
 
 Gotowe, gdy: czysty checkout buduje się i przechodzi testy w CI.
 
 ### E1 — Kontrakty i jądro w pamięci (ok. 1,5 tygodnia)
 
-- `defineCapability` i rejestr operacji.
-- Hash propozycji, maszyna stanów, uprawnienia, warunki wstępne, odmowa domyślna.
-- Idempotencja, limity czasu, rekordy dowodu.
-- Magazyn w pamięci.
+- [x] `defineCapability` i rejestr operacji.
+- [x] Hash propozycji, maszyna stanów, uprawnienia, warunki wstępne, odmowa domyślna.
+- [x] Idempotencja, limity czasu, rekordy dowodu.
+- [x] Magazyn w pamięci.
 
-Gotowe, gdy: przechodzą scenariusze 1, 3, 4, 5, 6 i 7 z sekcji 9.
+Gotowe, gdy: przechodzą scenariusze 1, 3, 4, 5, 6 i 7 z sekcji 9. **Stan: przechodzą**, testy są w `packages/core/src/kernel.test.ts`.
+
+Ustalenia z E1:
+
+- Niezweryfikowany użytkownik dostaje odmowę dla każdej operacji. Decyduje o tym jądro, nie kontrakt.
+- Zwykły błąd handlera oznacza, że operacja się nie odbyła, więc klucz idempotencji jest zwalniany i można spróbować ponownie. Gdy handler nie wie, czy operacja doszła do skutku, rzuca `OutcomeUnknownError`. Klucz zostaje wtedy zajęty i kolejne próby są odrzucane aż do ręcznego uzgodnienia (E3).
+- Przekroczenie limitu czasu i wynik niezgodny ze schematem dają `outcome_unknown`, nie `failed`: operacja mogła się już odbyć.
+- Powtórzone żądanie, które przychodzi w trakcie pierwszego wykonania albo gdy pierwsze czeka na zgodę, dostaje odmowę `idempotency_in_progress` ze wskazaniem trwającego wykonania. Drugie wykonanie nie rusza.
+- Ten sam klucz idempotencji użyty dla innej propozycji (inny użytkownik, agent lub argumenty) daje odmowę `idempotency_conflict`.
+- Rekordy dowodu trzymają hashe wejścia i wyniku, a nie dane.
+- Operacja wymagająca zgody zatrzymuje się w `awaiting_approval`. Samo zatwierdzanie, wygasanie i ponowne sprawdzenie przed wykonaniem (niezmienniki 2–4 i 7) należą do E3.
 
 ### E2 — Ledger i weryfikator (ok. 1 tygodnia)
 

@@ -152,8 +152,8 @@ function reverseKeys(value: JsonValue): JsonValue {
   if (value === null || typeof value !== "object") return value;
 
   const reversed: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
-  for (const key of Object.keys(value).reverse()) {
-    reversed[key] = reverseKeys(value[key] as JsonValue);
+  for (const [key, member] of Object.entries(value).reverse()) {
+    reversed[key] = reverseKeys(member);
   }
   return reversed;
 }

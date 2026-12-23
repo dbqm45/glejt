@@ -1,8 +1,12 @@
 import { createHash } from "node:crypto";
 
 /** A value that can be represented in JSON without loss. */
-export type JsonValue =
-  null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+export type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject;
+
+/** A JSON object: string keys mapped to JSON values. */
+export interface JsonObject {
+  readonly [key: string]: JsonValue;
+}
 
 /**
  * Serializes a JSON value to its canonical form as defined by RFC 8785 (JCS).

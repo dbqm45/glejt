@@ -1,7 +1,10 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@glejt/*": ["./packages/*/src/index.ts"]
+    }
   },
   "include": ["packages/*/src/**/*.ts", "*.config.ts"]
 }

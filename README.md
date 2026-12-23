@@ -2,7 +2,7 @@
 
 **Glejt pilnuje, żeby asystent AI nie zrobił w Twojej firmie niczego ważnego bez pozwolenia — i zostawia po każdym działaniu dowód, co się stało.**
 
-> Projekt jest na etapie planowania. Opis poniżej mówi, jak Glejt ma działać. Nie da się go jeszcze zainstalować.
+> Projekt jest w budowie. Opis poniżej mówi, jak Glejt ma działać. Sprawdzanie reguł i zapisywanie dowodów już działa w testach, ale zgody człowieka i trwały zapis są dopiero przed nami. Nie da się go jeszcze zainstalować.
 
 ## Jaki problem rozwiązuje
 
