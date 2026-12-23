@@ -258,6 +258,7 @@ Pakiety nie są jeszcze opublikowane w npm. Na razie korzysta się z nich z tego
 - [Przykład ze sklepem](examples/refund/README.md): uruchomienie, własne próby, podłączenie prawdziwego modelu.
 - [Model zagrożeń](docs/threat-model.md): przed czym Glejt chroni, przed czym nie i lista kontrolna wdrożenia.
 - [Plan MVP](docs/MVP-PLAN.md): zakres, architektura, decyzje i ustalenia z kolejnych etapów.
+- [Walidacja](docs/validation.md): jak sprawdzić z prawdziwymi osobami, czy opis jest zrozumiały i czy Glejt jest komuś potrzebny.
 
 ### Praca nad Glejtem
 

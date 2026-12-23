@@ -73,6 +73,7 @@ examples/
 docs/
   MVP-PLAN.md
   threat-model.md
+  validation.md
 ```
 
 ### Dwa tryby, jedno jądro
@@ -365,7 +366,7 @@ Ustalenia z E5:
 
 ### E6 — Walidacja (równolegle, od E1)
 
-Opis w sekcji 10.
+Opis w sekcji 10. Gotowe materiały (dwie próby zrozumiałości, scenariusz rozmów, arkusz notatek, sposób podsumowania) są w [validation.md](validation.md).
 
 ## 9. Test akceptacyjny: zwrot
 
