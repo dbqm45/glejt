@@ -2,10 +2,12 @@ import type { JsonObject } from "@glejt/ledger";
 import type { ExecutionState } from "./state.js";
 
 /**
- * Evidence is written for every state change, plus `duplicate_request` when a
- * repeated proposal is answered from an earlier result.
+ * Evidence is written for every state change, plus two events that change no
+ * state: `duplicate_request` when a repeated proposal is answered from an
+ * earlier result, and `decision_refused` when someone tried to approve,
+ * reject or reconcile an execution and was not allowed to.
  */
-export type EvidenceType = ExecutionState | "duplicate_request";
+export type EvidenceType = ExecutionState | "duplicate_request" | "decision_refused";
 
 /**
  * One fact about an execution. Records are stored as written, so their keys

@@ -16,13 +16,14 @@ export type ExecutionState = (typeof EXECUTION_STATES)[number];
 /**
  * Every allowed state change. `executing` can only be entered from
  * `authorized`: that single edge is what guarantees a handler never runs
- * without a recorded authorization.
+ * without a recorded authorization. `executing` to `executing` is a retry
+ * after a restart, which is again only reachable from an authorized run.
  */
 const TRANSITIONS: Readonly<Record<ExecutionState, readonly ExecutionState[]>> = {
   proposed: ["denied", "awaiting_approval", "authorized"],
   awaiting_approval: ["authorized", "rejected", "expired", "denied"],
   authorized: ["executing", "denied"],
-  executing: ["succeeded", "failed", "outcome_unknown"],
+  executing: ["succeeded", "failed", "outcome_unknown", "executing"],
   outcome_unknown: ["succeeded", "failed"],
   denied: [],
   rejected: [],

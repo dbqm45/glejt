@@ -9,6 +9,7 @@ import {
   type LedgerRecord,
 } from "@glejt/ledger";
 import type { EvidenceDraft, EvidenceRecord } from "./evidence.js";
+import { StateConflictError } from "./errors.js";
 import { canTransition } from "./state.js";
 import type {
   CreateExecutionResult,
@@ -88,9 +89,9 @@ export class MemoryStore implements Store {
       if (current === undefined) {
         throw new Error(`Execution ${request.executionId} not found`);
       }
-      if (current.state !== request.from) {
-        throw new Error(
-          `Execution ${request.executionId} is ${current.state}, expected ${request.from}`,
+      if (current.state !== request.from || current.rev !== request.expectedRev) {
+        throw new StateConflictError(
+          `Execution ${request.executionId} is ${current.state} at revision ${String(current.rev)}, expected ${request.from} at revision ${String(request.expectedRev)}`,
         );
       }
       if (!canTransition(request.from, request.to)) {
@@ -116,9 +117,12 @@ export class MemoryStore implements Store {
         structuredClone({
           ...current,
           state: request.to,
+          rev: current.rev + 1,
           updatedAt: request.at,
           ...(request.output !== undefined && { output: request.output }),
           ...(request.error !== undefined && { error: request.error }),
+          ...(request.approval !== undefined && { approval: request.approval }),
+          ...(request.deadlineAt !== undefined && { deadlineAt: request.deadlineAt }),
         }),
       );
       this.#append(evidence);
@@ -143,6 +147,44 @@ export class MemoryStore implements Store {
   listEvidence(tenantId: string, executionId: string): Promise<EvidenceRecord[]> {
     return attempt(() =>
       structuredClone(this.#evidence.get(executionKey(tenantId, executionId)) ?? []),
+    );
+  }
+
+  listAwaitingApproval(tenantId: string): Promise<ExecutionRecord[]> {
+    return attempt(() =>
+      this.#select(
+        (record) => record.tenantId === tenantId && record.state === "awaiting_approval",
+        Number.MAX_SAFE_INTEGER,
+      ),
+    );
+  }
+
+  listExpiredApprovals(now: string, limit: number): Promise<ExecutionRecord[]> {
+    return attempt(() =>
+      this.#select(
+        (record) =>
+          record.state === "awaiting_approval" &&
+          record.approval !== undefined &&
+          record.approval.expiresAt <= now,
+        limit,
+      ),
+    );
+  }
+
+  listRecoverable(
+    cutoff: { readonly deadlineBefore: string; readonly idleBefore: string },
+    limit: number,
+  ): Promise<ExecutionRecord[]> {
+    return attempt(() =>
+      this.#select(
+        (record) =>
+          (record.state === "executing" &&
+            record.deadlineAt !== undefined &&
+            record.deadlineAt < cutoff.deadlineBefore) ||
+          ((record.state === "proposed" || record.state === "authorized") &&
+            record.updatedAt < cutoff.idleBefore),
+        limit,
+      ),
     );
   }
 
@@ -185,6 +227,15 @@ export class MemoryStore implements Store {
         checkpoints: (ledger?.checkpoints ?? []).map((item) => item.note),
       });
     });
+  }
+
+  /** Matching executions, oldest first. Timestamps are ISO 8601 in UTC, so they sort as text. */
+  #select(matches: (record: ExecutionRecord) => boolean, limit: number): ExecutionRecord[] {
+    const found = [...this.#executions.values()]
+      .filter(matches)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .slice(0, limit);
+    return structuredClone(found);
   }
 
   /** Stores an evidence record and adds its entry to the tenant's ledger. */

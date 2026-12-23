@@ -1,28 +1,48 @@
 import type { JsonValue, LedgerExport } from "@glejt/ledger";
 import type { EvidenceDraft, EvidenceRecord } from "./evidence.js";
+import type { AgentIdentity, Principal } from "./identity.js";
 import type { ExecutionState } from "./state.js";
 
-export interface ErrorInfo {
+export type ErrorInfo = {
   readonly code: string;
   readonly message: string;
+};
+
+/** A request for a human decision, attached to an execution that waits for one. */
+export interface ApprovalRequest {
+  readonly requestId: string;
+  /** Permission a person must hold to decide. */
+  readonly approverPermission: string;
+  readonly expiresAt: string;
+  /** Id of the evidence record that holds the policy decision asking for approval. */
+  readonly policyDecisionId: string;
 }
 
 export interface ExecutionRecord {
   readonly executionId: string;
   readonly tenantId: string;
-  readonly subject: string;
-  readonly agent: { readonly id: string; readonly version: string };
+  /** The principal as it was when the operation was proposed. */
+  readonly principal: Principal;
+  /** The agent as it was when the operation was proposed. */
+  readonly agent: AgentIdentity;
   readonly capability: { readonly name: string; readonly version: string | null };
   readonly actionDigest: string | null;
+  readonly paramsHash: string | null;
   readonly requestId: string | null;
   readonly idempotencyKey: string | null;
   readonly state: ExecutionState;
+  /** Counts the changes made to this execution. Guards against two writers at once. */
+  readonly rev: number;
   /** The validated input. Null if the proposal never passed validation. */
   readonly input: JsonValue;
   /** Present once the execution has succeeded. */
   readonly output?: JsonValue;
   /** Present when the execution was denied, failed or has an unknown outcome. */
   readonly error?: ErrorInfo;
+  /** Present from the moment the execution starts to wait for approval. */
+  readonly approval?: ApprovalRequest;
+  /** While executing: the time by which the handler must have finished. */
+  readonly deadlineAt?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -51,9 +71,13 @@ export interface TransitionRequest {
   readonly executionId: string;
   readonly from: ExecutionState;
   readonly to: ExecutionState;
+  /** The `rev` the caller last saw. The change is refused if it has moved on. */
+  readonly expectedRev: number;
   readonly at: string;
   readonly output?: JsonValue;
   readonly error?: ErrorInfo;
+  readonly approval?: ApprovalRequest;
+  readonly deadlineAt?: string;
   readonly idempotency?: IdempotencyRef & { readonly settle: IdempotencySettlement };
 }
 
@@ -77,8 +101,9 @@ export interface Store {
   }): Promise<CreateExecutionResult>;
 
   /**
-   * Moves an execution to a new state and appends the evidence for it. Fails
-   * if the execution is not currently in `from`.
+   * Moves an execution to a new state and appends the evidence for it.
+   * Throws `StateConflictError`, changing nothing, if the execution is not
+   * in state `from` at revision `expectedRev`.
    */
   transition(request: TransitionRequest, evidence: EvidenceDraft): Promise<void>;
 
@@ -89,6 +114,22 @@ export interface Store {
 
   /** Evidence for one execution, in the order it was written. */
   listEvidence(tenantId: string, executionId: string): Promise<EvidenceRecord[]>;
+
+  /** A tenant's executions that wait for approval, oldest first. */
+  listAwaitingApproval(tenantId: string): Promise<ExecutionRecord[]>;
+
+  /** Executions of any tenant whose approval request expired at or before `now`. */
+  listExpiredApprovals(now: string, limit: number): Promise<ExecutionRecord[]>;
+
+  /**
+   * Executions of any tenant that look abandoned: `executing` with a deadline
+   * before `deadlineBefore`, or `proposed` or `authorized` and unchanged since
+   * before `idleBefore`. Oldest first.
+   */
+  listRecoverable(
+    cutoff: { readonly deadlineBefore: string; readonly idleBefore: string },
+    limit: number,
+  ): Promise<ExecutionRecord[]>;
 
   /** The current state of a tenant's ledger. */
   getLedgerHead(tenantId: string): Promise<LedgerHead>;

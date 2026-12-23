@@ -38,10 +38,10 @@ export const refundInput = z.strictObject({
 });
 
 /** The refund capability used across the test suite: the plan's acceptance example. */
-export function refundCapability(shop: FakeShop) {
+export function refundCapability(shop: FakeShop, version = "1.0.0") {
   return defineCapability({
     name: "refund.create",
-    version: "1.0.0",
+    version,
     description: "Refund a paid order to the customer.",
     risk: "high",
     input: refundInput,

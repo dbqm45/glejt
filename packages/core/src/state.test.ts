@@ -4,7 +4,8 @@ import { allowedTransitions, canTransition, EXECUTION_STATES, isTerminal } from 
 describe("execution states", () => {
   it("lets an execution start running only once it is authorized", () => {
     const sources = EXECUTION_STATES.filter((from) => canTransition(from, "executing"));
-    expect(sources).toEqual(["authorized"]);
+    // From `executing` itself it is a retry after a restart, never a first start.
+    expect(sources).toEqual(["authorized", "executing"]);
   });
 
   it("grants authorization only to a fresh or approved proposal", () => {
@@ -25,7 +26,7 @@ describe("execution states", () => {
   it("never returns to the starting state", () => {
     for (const from of EXECUTION_STATES) {
       expect(allowedTransitions(from)).not.toContain("proposed");
-      expect(canTransition(from, from)).toBe(false);
+      expect(canTransition(from, from)).toBe(from === "executing");
     }
   });
 });

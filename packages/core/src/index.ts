@@ -10,10 +10,24 @@ export {
   type Risk,
 } from "./capability.js";
 export { Checkpointer, createCheckpointer, type CheckpointerOptions } from "./checkpointer.js";
-export { OutcomeUnknownError } from "./errors.js";
+export { OutcomeUnknownError, StateConflictError } from "./errors.js";
 export type { EvidenceDraft, EvidenceRecord, EvidenceType } from "./evidence.js";
 export type { AgentIdentity, Principal } from "./identity.js";
-export { createKernel, Kernel, type KernelOptions, type Outcome, type Proposal } from "./kernel.js";
+export {
+  createKernel,
+  Kernel,
+  type ApprovalDecision,
+  type DecisionOutcome,
+  type Identity,
+  type KernelOptions,
+  type Outcome,
+  type PendingApproval,
+  type Proposal,
+  type Reconciliation,
+  type RecoveryOptions,
+  type RecoveryReport,
+  type RejectionDecision,
+} from "./kernel.js";
 export { MemoryStore } from "./memory-store.js";
 export {
   allowedTransitions,
@@ -23,6 +37,7 @@ export {
   type ExecutionState,
 } from "./state.js";
 export type {
+  ApprovalRequest,
   CreateExecutionResult,
   ErrorInfo,
   ExecutionRecord,

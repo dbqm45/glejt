@@ -11,3 +11,14 @@ export class OutcomeUnknownError extends Error {
     this.name = "OutcomeUnknownError";
   }
 }
+
+/**
+ * Thrown by a store when an execution is no longer in the state the caller
+ * expected, because something else changed it first.
+ */
+export class StateConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StateConflictError";
+  }
+}
