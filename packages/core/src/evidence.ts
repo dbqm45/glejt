@@ -12,8 +12,11 @@ export type EvidenceType = ExecutionState | "duplicate_request";
  * use the snake_case of the stored format rather than the API's camelCase.
  *
  * Records hold hashes of inputs and outputs, never the data itself.
+ *
+ * This is a type alias, not an interface, so that a record is JSON as far as
+ * the type checker is concerned and can be hashed as it is.
  */
-export interface EvidenceRecord {
+export type EvidenceRecord = {
   readonly schema_version: 1;
   readonly record_id: string;
   readonly execution_id: string;
@@ -32,7 +35,7 @@ export interface EvidenceRecord {
   readonly params_hash: string | null;
   readonly request_id: string | null;
   readonly detail: JsonObject;
-}
+};
 
 /** A record before the store has assigned its position. */
 export type EvidenceDraft = Omit<EvidenceRecord, "seq">;

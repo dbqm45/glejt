@@ -167,13 +167,14 @@ Agent ma własny identyfikator, wersję i listę dozwolonych operacji. Agent dzi
 ### Ledger i dowody
 
 - **Rekord dowodu** zawiera: identyfikator żądania, tożsamość, tenant, agenta z wersją, operację z wersją, hash wejścia, hash parametrów polityki, decyzję z uzasadnieniem, zatwierdzenia, wynik, znaczniki czasu. Nie zawiera toku rozumowania modelu.
-- **Wpis ledgera** trzyma tylko metadane i hashe: numer, tenant, typ, czas, hash rekordu, hash poprzedniego wpisu. Treść rekordu leży w zwykłym magazynie z retencją.
+- **Wpis ledgera** trzyma tylko metadane i hashe: numer, tenant, typ, czas, identyfikator i hash rekordu, hash poprzedniego wpisu. Treść rekordu leży w zwykłym magazynie z retencją.
 - **Hash rekordu jest solony** losową wartością przechowywaną razem z rekordem. Usunięcie rekordu i soli (np. na żądanie RODO) nie psuje łańcucha i nie zostawia hasha, który da się powiązać z danymi.
-- **Jeden łańcuch na tenanta.** Ułatwia eksport i izolację.
-- **Checkpoint** to podpisany stan łańcucha: numer, hash czoła, czas, identyfikator klucza. Powstaje co N wpisów lub co T sekund.
-- **Odbiorca checkpointów** jest wymienny. W MVP: plik i webhook. Kopia poza systemem jest tym, co chroni przed administratorem przepisującym cały łańcuch.
+- **Jeden łańcuch na tenanta.** Ułatwia eksport i izolację. Magazyn dopisuje wpis w tym samym atomowym kroku, w którym zapisuje rekord dowodu.
+- **Checkpoint** to podpisany stan ledgera w formacie C2SP tlog-checkpoint: nazwa ledgera, liczba wpisów i korzeń drzewa Merkle'a (RFC 6962) zbudowanego z hashy wpisów. Powstaje co N wpisów albo najpóźniej T sekund po pierwszym niepodpisanym wpisie.
+- **Łańcuch i drzewo używają tego samego hasha wpisu.** Łańcuch wiąże każdy wpis z poprzednim. Drzewo daje standardowy checkpoint, który w przyszłości może kontrasygnować niezależny świadek.
+- **Odbiorca checkpointów** jest wymienny. W MVP: plik i webhook. Kopia poza systemem jest tym, co chroni przed administratorem przepisującym cały łańcuch i przed cofnięciem ledgera do starszego stanu.
 - **Weryfikator** (`glejt-verify`) dostaje eksport, klucz publiczny i opcjonalnie zewnętrzną kopię checkpointów. Sprawdza ciągłość łańcucha, hashe wpisów i rekordów, podpisy oraz zgodność z kopią zewnętrzną. Nie potrzebuje bazy ani sieci.
-- Każdy format ma pole `schemaVersion` od pierwszego dnia.
+- Każdy format ma pole `schema_version` od pierwszego dnia.
 
 ## 6. Niezmienniki
 
@@ -203,7 +204,7 @@ Każdy ma test, a tam, gdzie to możliwe, test własnościowy.
 | Magazyn | Port, adapter Postgres, adapter w pamięci | Jeden wspólny zestaw testów zgodności dla obu adapterów. |
 | Kryptografia | SHA-256 i Ed25519 z `node:crypto`, kanonizacja RFC 8785 | Bez własnych algorytmów i bez dodatkowych zależności. |
 | Nazwy pól zatwierdzeń | Zgodne z ADR-0030 z Agent Governance Toolkit: `action_digest`, `approval_request_id`, `expires_at`, `policy_decision_id` | Ten sam sposób liczenia skrótu (SHA-256 z RFC 8785), więc zgodność kosztuje niewiele i ułatwia późniejszą integrację. |
-| Format checkpointu | Kształt C2SP signed-note / tlog-checkpoint (pochodzenie, rozmiar, hash czoła, podpis Ed25519). Do potwierdzenia w E2 po lekturze specyfikacji. | Istniejący format z gotowymi narzędziami zamiast własnego. |
+| Format checkpointu | C2SP signed-note i tlog-checkpoint: nazwa ledgera, liczba wpisów, korzeń drzewa Merkle'a z RFC 6962, podpis Ed25519. Bez linii rozszerzeń i bez czasu. | Istniejący format z gotowymi narzędziami zamiast własnego. Checkpointy Glejtu weryfikuje wzorcowa implementacja w Go (`golang.org/x/mod/sumdb`). |
 | Format potwierdzeń | Wewnętrznie RFC 8785 + Ed25519. Eksport do formatu ze szkicu IETF dopiero po MVP. | Żaden szkic nie jest przyjęty, a ten zmienił się między wersjami -00 i -01. |
 | Klucze | Port, w MVP klucz z pliku lub zmiennej środowiskowej | KMS po MVP. |
 | Monorepo | pnpm workspaces | Turborepo nie jest potrzebne przy czterech pakietach. |
@@ -221,7 +222,7 @@ Szacunki zakładają jedną osobę na pełny etat. To orientacja, nie zobowiąza
 - [x] Licencja Apache-2.0.
 - [x] Pierwszy pakiet `@glejt/ledger` z kanonicznym JSON-em (RFC 8785) i hashem SHA-256. Na nim oprą się hash propozycji i wpisy ledgera.
 - [x] Przegląd Microsoft Agent Governance Toolkit. Wyniki w sekcji 11.
-- [ ] Lektura szkicu IETF „Agent Action Receipts" w oryginale. Dotąd znany tylko z drugiej ręki; do zrobienia przed E2.
+- [ ] Lektura szkicu IETF „Agent Action Receipts" w oryginale. Dotąd znany tylko z drugiej ręki; do zrobienia przed eksportem do tego formatu (po MVP).
 - [x] Zmiana nazwy repozytorium z `aegis-ai` na `glejt`.
 - [x] Organizacja npm `glejt`, która daje zakres `@glejt`.
 - [ ] Domena. *(właściciel projektu)*
@@ -253,12 +254,24 @@ Ustalenia z E1:
 
 ### E2 — Ledger i weryfikator (ok. 1 tygodnia)
 
-- Łańcuch hashy, solenie, checkpointy, podpisy.
-- Odbiorcy checkpointów: plik i webhook.
-- Eksport i `glejt-verify`.
-- Testy własnościowe na manipulacje.
+- [x] Łańcuch hashy, solenie, checkpointy, podpisy.
+- [x] Odbiorcy checkpointów: plik i webhook.
+- [x] Eksport i `glejt-verify`.
+- [x] Testy własnościowe na manipulacje.
 
-Gotowe, gdy: przechodzi scenariusz 10, a weryfikator wykrywa każdą zmianę, usunięcie i przestawienie wpisu.
+Gotowe, gdy: przechodzi scenariusz 10, a weryfikator wykrywa każdą zmianę, usunięcie i przestawienie wpisu. **Stan: przechodzi.** Scenariusz 10 jest w `packages/core/src/ledger.test.ts`, testy manipulacji w `packages/ledger/src/verify.test.ts`.
+
+Ustalenia z E2:
+
+- Specyfikacja tlog-checkpoint wymaga korzenia drzewa Merkle'a, a nie hasha czoła łańcucha. Dlatego ledger ma oba mechanizmy na jednym hashu wpisu: łańcuch (`prev_hash`) i drzewo, którego korzeń trafia do checkpointu.
+- Checkpoint nie zawiera czasu. Standardowy podpis Ed25519 go nie obejmuje, a o tym, kiedy stan został utrwalony, świadczy kopia poza systemem.
+- Klucz podpisuje pod nazwą ledgera danego tenanta (`<origin>/<tenant>`). Checkpoint jednego tenanta nie przejdzie jako checkpoint innego, nawet przy wspólnym kluczu.
+- Eksport bez ważnego podpisanego checkpointu weryfikator uznaje za błąd: nic wtedy nie dowodzi, że wpisy są oryginalne.
+- Wpisy nowsze niż ostatni checkpoint i brak kopii zewnętrznej to uwagi, nie błędy. Opcja `--strict` zamienia je w błąd.
+- Granica tego, co da się wykryć bez kopii zewnętrznej: ktoś, kto ma klucz podpisujący, może przepisać ledger i podpisać go od nowa, a każdy z dostępem do bazy może cofnąć ledger do starszego podpisanego stanu. Oba przypadki wykrywa dopiero porównanie z kopią zewnętrzną. Testy pokazują obie strony tej granicy.
+- Awaria odbiorcy checkpointów albo podpisywania nie przerywa operacji biznesowej. Błąd trafia do `onError`, a następny checkpoint obejmuje wszystko, co poprzedni.
+- Usuwanie rekordów na żądanie (API retencji) należy do E3. Weryfikator już dziś akceptuje eksport z usuniętymi rekordami i podaje ich liczbę.
+- Szkic IETF „Agent Action Receipts" nadal nie został przeczytany w oryginale, bo strony IETF są zablokowane w środowisku pracy. E2 od niego nie zależy: eksport do tego formatu jest zaplanowany po MVP.
 
 ### E3 — Trwałość i zatwierdzenia (ok. 2 tygodni)
 

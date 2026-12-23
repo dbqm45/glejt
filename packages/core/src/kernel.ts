@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { hashCanonical, type JsonObject, type JsonValue } from "@glejt/ledger";
 import type * as z from "zod";
+import type { Checkpointer } from "./checkpointer.js";
 import type { Capability, CheckContext, ErasedCapability, PolicyDecision } from "./capability.js";
 import { OutcomeUnknownError } from "./errors.js";
 import type { EvidenceDraft, EvidenceRecord, EvidenceType } from "./evidence.js";
@@ -53,6 +54,8 @@ export interface KernelOptions {
   readonly newId?: () => string;
   /** Time limit for handlers whose capability sets none. Defaults to 30 seconds. */
   readonly defaultTimeoutMs?: number;
+  /** Signs the ledger as it grows. Without one, the ledger is chained but unsigned. */
+  readonly checkpointer?: Checkpointer;
 }
 
 type RegistrationSettings<TParams extends z.ZodType> =
@@ -91,6 +94,7 @@ export class Kernel {
   readonly #now: () => Date;
   readonly #newId: () => string;
   readonly #defaultTimeoutMs: number;
+  readonly #checkpointer: Checkpointer | undefined;
   readonly #capabilities = new Map<string, Registered>();
 
   constructor(options: KernelOptions = {}) {
@@ -98,6 +102,7 @@ export class Kernel {
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? randomUUID;
     this.#defaultTimeoutMs = options.defaultTimeoutMs ?? 30_000;
+    this.#checkpointer = options.checkpointer;
   }
 
   /**
@@ -139,6 +144,15 @@ export class Kernel {
    */
   async propose(proposal: Proposal): Promise<Outcome> {
     assertWellFormed(proposal);
+    try {
+      return await this.#decide(proposal);
+    } finally {
+      // Whatever the outcome, new evidence was written and wants a signature.
+      await this.#checkpointer?.notify(proposal.principal.tenantId);
+    }
+  }
+
+  async #decide(proposal: Proposal): Promise<Outcome> {
     const { principal, agent } = proposal;
     const executionId = this.#newId();
 

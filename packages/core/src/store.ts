@@ -1,4 +1,4 @@
-import type { JsonValue } from "@glejt/ledger";
+import type { JsonValue, LedgerExport } from "@glejt/ledger";
 import type { EvidenceDraft, EvidenceRecord } from "./evidence.js";
 import type { ExecutionState } from "./state.js";
 
@@ -60,6 +60,9 @@ export interface TransitionRequest {
 /**
  * Persistence used by the kernel. Each method must be atomic: either all of
  * its effects are stored or none are.
+ *
+ * Every evidence record a store accepts must also get an entry in the
+ * tenant's ledger, in the same atomic step.
  */
 export interface Store {
   /**
@@ -86,4 +89,32 @@ export interface Store {
 
   /** Evidence for one execution, in the order it was written. */
   listEvidence(tenantId: string, executionId: string): Promise<EvidenceRecord[]>;
+
+  /** The current state of a tenant's ledger. */
+  getLedgerHead(tenantId: string): Promise<LedgerHead>;
+
+  /**
+   * Stores a signed checkpoint. Fails if the checkpoint does not describe
+   * the ledger as it was at that size.
+   */
+  saveCheckpoint(tenantId: string, checkpoint: StoredCheckpoint): Promise<void>;
+
+  /** Everything needed to verify a tenant's ledger outside this system. */
+  exportLedger(tenantId: string): Promise<LedgerExport>;
+}
+
+export interface LedgerHead {
+  /** Number of entries in the ledger. */
+  readonly size: number;
+  /** Merkle root over all entries, as lowercase hex. */
+  readonly rootHash: string;
+  /** Size covered by the newest stored checkpoint, or 0 if there is none. */
+  readonly checkpointedSize: number;
+}
+
+export interface StoredCheckpoint {
+  readonly size: number;
+  readonly rootHash: string;
+  /** The signed checkpoint. */
+  readonly note: string;
 }

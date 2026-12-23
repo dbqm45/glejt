@@ -1,12 +1,31 @@
+import {
+  hashEntry,
+  hashRecord,
+  merkleRoot,
+  newSalt,
+  nextEntry,
+  type LedgerEntry,
+  type LedgerExport,
+  type LedgerRecord,
+} from "@glejt/ledger";
 import type { EvidenceDraft, EvidenceRecord } from "./evidence.js";
 import { canTransition } from "./state.js";
 import type {
   CreateExecutionResult,
   ExecutionRecord,
   IdempotencyRef,
+  LedgerHead,
   Store,
+  StoredCheckpoint,
   TransitionRequest,
 } from "./store.js";
+
+/** One tenant's ledger: the entries, the records they stand for, and the checkpoints. */
+interface TenantLedger {
+  readonly entries: LedgerEntry[];
+  readonly records: LedgerRecord[];
+  readonly checkpoints: StoredCheckpoint[];
+}
 
 interface IdempotencyEntry {
   readonly executionId: string;
@@ -22,6 +41,7 @@ export class MemoryStore implements Store {
   readonly #executions = new Map<string, ExecutionRecord>();
   readonly #evidence = new Map<string, EvidenceRecord[]>();
   readonly #idempotency = new Map<string, IdempotencyEntry>();
+  readonly #ledgers = new Map<string, TenantLedger>();
 
   createExecution(request: {
     readonly execution: ExecutionRecord;
@@ -126,12 +146,83 @@ export class MemoryStore implements Store {
     );
   }
 
+  getLedgerHead(tenantId: string): Promise<LedgerHead> {
+    return attempt(() => {
+      const ledger = this.#ledgers.get(tenantId);
+      return {
+        size: ledger?.entries.length ?? 0,
+        rootHash: rootAt(ledger?.entries ?? [], ledger?.entries.length ?? 0),
+        checkpointedSize: ledger?.checkpoints.at(-1)?.size ?? 0,
+      };
+    });
+  }
+
+  saveCheckpoint(tenantId: string, checkpoint: StoredCheckpoint): Promise<void> {
+    return attempt(() => {
+      const ledger = this.#ledger(tenantId);
+      const { size, rootHash } = checkpoint;
+      if (!Number.isSafeInteger(size) || size < 0 || size > ledger.entries.length) {
+        throw new Error(`The ledger has no state of size ${String(size)}`);
+      }
+      if (rootAt(ledger.entries, size) !== rootHash) {
+        throw new Error(`The checkpoint does not match the ledger at size ${String(size)}`);
+      }
+      if (ledger.checkpoints.some((item) => item.size === size)) return;
+      ledger.checkpoints.push(structuredClone(checkpoint));
+      ledger.checkpoints.sort((a, b) => a.size - b.size);
+    });
+  }
+
+  exportLedger(tenantId: string): Promise<LedgerExport> {
+    return attempt(() => {
+      const ledger = this.#ledgers.get(tenantId);
+      return structuredClone({
+        schema_version: 1,
+        format: "glejt-ledger-export",
+        tenant_id: tenantId,
+        entries: ledger?.entries ?? [],
+        records: ledger?.records ?? [],
+        checkpoints: (ledger?.checkpoints ?? []).map((item) => item.note),
+      });
+    });
+  }
+
+  /** Stores an evidence record and adds its entry to the tenant's ledger. */
   #append(evidence: EvidenceDraft): void {
     const id = executionKey(evidence.tenant_id, evidence.execution_id);
     const records = this.#evidence.get(id) ?? [];
-    records.push(structuredClone({ ...evidence, seq: records.length + 1 }));
+    const record: EvidenceRecord = structuredClone({ ...evidence, seq: records.length + 1 });
+
+    const ledger = this.#ledger(record.tenant_id);
+    const salt = newSalt();
+    const entry = nextEntry(ledger.entries.at(-1), {
+      tenant_id: record.tenant_id,
+      type: record.type,
+      ts: record.ts,
+      record_id: record.record_id,
+      record_hash: hashRecord(record, salt),
+    });
+
+    records.push(record);
     this.#evidence.set(id, records);
+    ledger.entries.push(entry);
+    ledger.records.push({ record_id: record.record_id, salt, record });
   }
+
+  #ledger(tenantId: string): TenantLedger {
+    let ledger = this.#ledgers.get(tenantId);
+    if (ledger === undefined) {
+      ledger = { entries: [], records: [], checkpoints: [] };
+      this.#ledgers.set(tenantId, ledger);
+    }
+    return ledger;
+  }
+}
+
+/** Merkle root of the first `size` entries, as lowercase hex. */
+function rootAt(entries: readonly LedgerEntry[], size: number): string {
+  const hashes = entries.slice(0, size).map((entry) => Buffer.from(hashEntry(entry), "hex"));
+  return merkleRoot(hashes).toString("hex");
 }
 
 /** Runs a synchronous operation and reports its result or error as a promise. */

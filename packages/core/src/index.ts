@@ -9,6 +9,7 @@ export {
   type PreconditionResult,
   type Risk,
 } from "./capability.js";
+export { Checkpointer, createCheckpointer, type CheckpointerOptions } from "./checkpointer.js";
 export { OutcomeUnknownError } from "./errors.js";
 export type { EvidenceDraft, EvidenceRecord, EvidenceType } from "./evidence.js";
 export type { AgentIdentity, Principal } from "./identity.js";
@@ -27,6 +28,8 @@ export type {
   ExecutionRecord,
   IdempotencyRef,
   IdempotencySettlement,
+  LedgerHead,
   Store,
+  StoredCheckpoint,
   TransitionRequest,
 } from "./store.js";

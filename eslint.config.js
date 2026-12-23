@@ -13,5 +13,10 @@ export default tseslint.config(
         tsconfigRootDir: import.meta.dirname,
       },
     },
+    rules: {
+      // Shapes that get hashed are type aliases on purpose: unlike an interface,
+      // an alias is assignable to JsonValue, so it can be canonicalized without a cast.
+      "@typescript-eslint/consistent-type-definitions": "off",
+    },
   },
 );
