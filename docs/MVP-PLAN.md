@@ -196,8 +196,10 @@ Szacunki zakładają jedną osobę na pełny etat. To orientacja, nie zobowiąza
 - [x] Pierwszy pakiet `@glejt/ledger` z kanonicznym JSON-em (RFC 8785) i hashem SHA-256. Na nim oprą się hash propozycji i wpisy ledgera.
 - [x] Przegląd Microsoft Agent Governance Toolkit. Wyniki w sekcji 11.
 - [ ] Lektura szkicu IETF „Agent Action Receipts" w oryginale. Dotąd znany tylko z drugiej ręki; do zrobienia przed E2.
-- [ ] Rezerwacja nazwy: organizacja GitHub, organizacja npm `@glejt`, crates.io, domena. *(właściciel projektu)*
-- [ ] Zmiana nazwy repozytorium z `aegis-ai` na `glejt`. *(właściciel projektu)*
+- [x] Zmiana nazwy repozytorium z `aegis-ai` na `glejt`.
+- [ ] Rezerwacja nazwy: organizacja npm `glejt` (daje zakres `@glejt`) i domena. *(właściciel projektu)*
+
+crates.io pomijamy: MVP nie zawiera kodu w Ruście, a zasady crates.io nie pozwalają trzymać nazwy bez działającego pakietu. Nazwę `glejt` bez zakresu na npm zajmie pierwszy prawdziwy pakiet.
 
 Pakiety mają `"private": true`, dopóki organizacja npm `@glejt` nie jest zarezerwowana.
 
