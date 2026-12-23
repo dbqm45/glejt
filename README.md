@@ -2,7 +2,7 @@
 
 **Glejt pilnuje, żeby asystent AI nie zrobił w Twojej firmie niczego ważnego bez pozwolenia — i zostawia po każdym działaniu dowód, co się stało.**
 
-> Projekt jest w budowie. Opis poniżej mówi, jak Glejt ma działać. Sprawdzanie reguł, zapisywanie dowodów i wykrywanie ich podmiany już działa w testach, ale zgody człowieka i trwały zapis są dopiero przed nami. Nie da się go jeszcze zainstalować.
+> Projekt jest w budowie. Opis poniżej mówi, jak Glejt ma działać. W testach działa już sprawdzanie reguł, zgoda drugiej osoby, zapis w bazie danych, dokańczanie operacji po awarii i wykrywanie podmiany dowodów. Brakuje jeszcze osobnego programu, do którego podłącza się agenta, oraz gotowego przykładu. Nie da się go jeszcze zainstalować.
 
 ## Jaki problem rozwiązuje
 
@@ -93,5 +93,17 @@ pnpm check
 ```
 
 `pnpm check` uruchamia po kolei formatowanie, lint, sprawdzenie typów, budowanie i testy — to samo, co CI.
+
+Część testów potrzebuje bazy PostgreSQL. Bez niej są pomijane (w CI kończą się błędem). Żeby je uruchomić, wystarczy pusta baza i jej adres w zmiennej środowiskowej:
+
+```bash
+docker run --rm -d -p 5432:5432 -e POSTGRES_USER=glejt -e POSTGRES_PASSWORD=glejt -e POSTGRES_DB=glejt_test postgres:16
+```
+
+```bash
+GLEJT_TEST_POSTGRES_URL=postgres://glejt:glejt@127.0.0.1:5432/glejt_test pnpm check
+```
+
+Testy tworzą w tej bazie własne, tymczasowe schematy i sprzątają je po sobie.
 
 Licencja: [Apache-2.0](LICENSE).

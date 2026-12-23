@@ -153,7 +153,7 @@ export const createRefund = defineCapability({
 kernel.register(createRefund, { params: { autoApproveUpTo: 100, maxAmount: 1_000 } });
 ```
 
-Progi (`params`) są konfiguracją organizacji podawaną przy rejestracji. Ich hash wchodzi do hasha propozycji i trafia do dowodu. Tak wygląda API po E1. Może się jeszcze zmienić przy zatwierdzeniach (E3) i zostanie zamrożone przed pierwszym wydaniem.
+Progi (`params`) są konfiguracją organizacji podawaną przy rejestracji. Ich hash wchodzi do hasha propozycji i trafia do dowodu. Kontrakt nie zmienił się przy zatwierdzeniach (E3). API zostanie zamrożone przed pierwszym wydaniem.
 
 ### Tożsamość
 
@@ -250,7 +250,7 @@ Ustalenia z E1:
 - Powtórzone żądanie, które przychodzi w trakcie pierwszego wykonania albo gdy pierwsze czeka na zgodę, dostaje odmowę `idempotency_in_progress` ze wskazaniem trwającego wykonania. Drugie wykonanie nie rusza.
 - Ten sam klucz idempotencji użyty dla innej propozycji (inny użytkownik, agent lub argumenty) daje odmowę `idempotency_conflict`.
 - Rekordy dowodu trzymają hashe wejścia i wyniku, a nie dane.
-- Operacja wymagająca zgody zatrzymuje się w `awaiting_approval`. Samo zatwierdzanie, wygasanie i ponowne sprawdzenie przed wykonaniem (niezmienniki 2–4 i 7) należą do E3.
+- Operacja wymagająca zgody zatrzymuje się w `awaiting_approval`. Zatwierdzanie, wygasanie i ponowne sprawdzenie przed wykonaniem (niezmienniki 2–4 i 7) doszły w E3.
 
 ### E2 — Ledger i weryfikator (ok. 1 tygodnia)
 
@@ -270,16 +270,35 @@ Ustalenia z E2:
 - Wpisy nowsze niż ostatni checkpoint i brak kopii zewnętrznej to uwagi, nie błędy. Opcja `--strict` zamienia je w błąd.
 - Granica tego, co da się wykryć bez kopii zewnętrznej: ktoś, kto ma klucz podpisujący, może przepisać ledger i podpisać go od nowa, a każdy z dostępem do bazy może cofnąć ledger do starszego podpisanego stanu. Oba przypadki wykrywa dopiero porównanie z kopią zewnętrzną. Testy pokazują obie strony tej granicy.
 - Awaria odbiorcy checkpointów albo podpisywania nie przerywa operacji biznesowej. Błąd trafia do `onError`, a następny checkpoint obejmuje wszystko, co poprzedni.
-- Usuwanie rekordów na żądanie (API retencji) należy do E3. Weryfikator już dziś akceptuje eksport z usuniętymi rekordami i podaje ich liczbę.
+- Usuwanie rekordów na żądanie (API retencji) nie weszło do E3 i jest zaplanowane przed pierwszym publicznym wydaniem (sekcja 13). Weryfikator już dziś akceptuje eksport z usuniętymi rekordami i podaje ich liczbę.
 - Szkic IETF „Agent Action Receipts" nadal nie został przeczytany w oryginale, bo strony IETF są zablokowane w środowisku pracy. E2 od niego nie zależy: eksport do tego formatu jest zaplanowany po MVP.
 
 ### E3 — Trwałość i zatwierdzenia (ok. 2 tygodni)
 
-- Adapter Postgres i wspólny zestaw testów zgodności magazynu.
-- Zatwierdzenia: wniosek, przypięcie do hasha, wygaśnięcie, odrzucenie, ponowna walidacja.
-- Zapis intencji przed wykonaniem i odtwarzanie po restarcie.
+- [x] Adapter Postgres i wspólny zestaw testów zgodności magazynu.
+- [x] Zatwierdzenia: wniosek, przypięcie do hasha, wygaśnięcie, odrzucenie, ponowna walidacja.
+- [x] Zapis intencji przed wykonaniem i odtwarzanie po restarcie.
 
-Gotowe, gdy: przechodzą scenariusze 2, 8, 9 i 11.
+Gotowe, gdy: przechodzą scenariusze 2, 8, 9 i 11. **Stan: przechodzą**, na magazynie w pamięci i na prawdziwym PostgreSQL. Testy są w `packages/core/src/testing/approval-suite.ts`; te same zestawy uruchamia `packages/store-postgres`.
+
+Ustalenia z E3:
+
+- Zatwierdzający podaje hash propozycji, którą oglądał (`actionDigest`). Inny hash to odmowa. Tak zgoda na 300 zł nie przejdzie jako zgoda na 400 zł (scenariusz 11).
+- Przed wykonaniem po zgodzie jądro sprawdza wszystko od nowa: czy operacja jest zarejestrowana w tej samej wersji, czy zapisane argumenty i ustawienia organizacji dają ten sam hash, uprawnienia wnioskującego, warunki wstępne i politykę. Gdy coś się nie zgadza, operacja kończy się odmową z dowodem, a klucz idempotencji jest zwalniany.
+- Aktualne uprawnienia wnioskującego podaje aplikacja przez `refreshIdentity`. Bez tej funkcji jądro używa uprawnień zapisanych przy propozycji. W trybie serwisowym (E4) podłączymy ją do źródła tożsamości.
+- Zatwierdzić może tylko zweryfikowana osoba z tego samego tenanta, która ma wymagane uprawnienie i nie jest wnioskującym. Odrzucić może także wnioskujący, jeśli ma uprawnienie. Nieudana próba decyzji zostawia rekord `decision_refused`.
+- Osobie niezweryfikowanej jądro odmawia od razu: niczego nie szuka i niczego nie zapisuje, bo jej deklaracji o tenancie też nie można ufać. Osoba z innego tenanta dostaje tę samą odpowiedź, co przy nieistniejącej operacji.
+- Wniosek po terminie nie zostanie wykonany, nawet jeśli nikt go wcześniej nie zamknął: zatwierdzenie sprawdza czas. `expireApprovals()` zamyka przeterminowane wnioski w tle i zwalnia ich klucze.
+- Każda zmiana stanu podaje numer wersji rekordu, od którego wychodzi. Gdy dwie osoby decydują jednocześnie albo dwa procesy podejmują tę samą operację, wygrywa jedna zmiana, a druga dostaje konflikt i niczego nie wykonuje.
+- `recover()` podejmuje operacje porzucone przez zatrzymany proces. Nierozstrzygniętą propozycję zamyka odmową (żeby nie blokowała klucza). Zatwierdzoną, ale nierozpoczętą sprawdza od nowa i wykonuje. Przerwaną w trakcie ponawia pod tym samym kluczem idempotencji tylko wtedy, gdy kontrakt go deklaruje i ustawienia się nie zmieniły. W pozostałych przypadkach operacja dostaje `outcome_unknown`.
+- Operację uznajemy za porzuconą, gdy minął jej limit czasu z zapasem (domyślnie 5 s) albo gdy nierozpoczęta operacja stoi bez zmian dłużej niż minutę. Proces, który wie, że działa sam, może pominąć czekanie (`soleInstance`).
+- Ponowienie zakłada, że system docelowy honoruje klucz idempotencji. Glejt przekazuje ten sam klucz, ale to system docelowy rozpoznaje powtórkę. Sprawdzone także na żywo: proces zabity sygnałem SIGKILL zaraz po wysłaniu płatności, po restarcie jedna płatność u „dostawcy".
+- `reconcile()` zamyka operację o nieznanym wyniku po ręcznym sprawdzeniu: jako udaną (z wynikiem zgodnym ze schematem) albo nieudaną (klucz jest zwalniany). Wymaga uprawnienia `glejt:reconcile`.
+- Handler dostaje argumenty w postaci zapisanej w magazynie, czyli dokładnie te, których hash został zatwierdzony.
+- W Postgresie zmiana stanu i jej dowód trafiają do bazy w jednej transakcji. Kolejność wpisów ledgera danego tenanta pilnuje blokada jednego wiersza na tenanta. JSON jest przechowywany jako tekst, nie `jsonb`, bo to, co zostało zahashowane, musi wrócić bez zmian.
+- Klucze idempotencji są w bazie przechowywane jako hashe, więc mogą mieć dowolną długość i treść.
+- Testy Postgresa potrzebują bazy pod adresem z `GLEJT_TEST_POSTGRES_URL`. Bez niej lokalnie są pomijane, a w CI kończą się błędem.
+- Otwarte na E4: `expireApprovals()` i `recover()` trzeba wywoływać cyklicznie. W trybie biblioteki robi to aplikacja, w trybie serwisowym zrobi to proces `glejt`.
 
 ### E4 — Tryb serwisowy (ok. 1,5 tygodnia)
 
@@ -374,6 +393,8 @@ AGT ma punkty rozszerzeń (`ApprovalStore`, `AuditSink`), więc Glejt może go t
 - **Nazwa.** Znaki towarowe i domeny nie zostały jeszcze sprawdzone.
 
 ## 13. Po MVP
+
+Przed pierwszym publicznym wydaniem, niezależnie od walidacji: API retencji, czyli usuwanie rekordu dowodu i jego soli na żądanie (np. RODO). Ledger i weryfikator są na to przygotowane od E2.
 
 Kandydaci w kolejności domyślnej, do zmiany po walidacji:
 

@@ -98,6 +98,41 @@ describe("Merkle tree (RFC 6962)", () => {
     );
   });
 
+  it("carries on from a saved state exactly as if it had never stopped", async () => {
+    await fc.assert(
+      fc.property(
+        fc.array(fc.uint8Array({ maxLength: 8 }), { maxLength: 40 }),
+        fc.array(fc.uint8Array({ maxLength: 8 }), { maxLength: 40 }),
+        (before, after) => {
+          const whole = new MerkleAccumulator();
+          for (const leaf of before) whole.add(leafHash(leaf));
+
+          const resumed = MerkleAccumulator.restore(whole.size, whole.peaks());
+          expect(resumed.root()).toEqual(whole.root());
+          for (const leaf of after) {
+            whole.add(leafHash(leaf));
+            resumed.add(leafHash(leaf));
+          }
+
+          expect(resumed.size).toBe(before.length + after.length);
+          expect(resumed.root()).toEqual(whole.root());
+          expect(resumed.peaks()).toEqual(whole.peaks());
+        },
+      ),
+    );
+  });
+
+  it("refuses a saved state that cannot be a tree of that size", () => {
+    const tree = new MerkleAccumulator();
+    for (const leaf of ["a", "b", "c"]) tree.add(leafHash(Buffer.from(leaf)));
+
+    expect(() => MerkleAccumulator.restore(3, tree.peaks().slice(1))).toThrow(/2 peaks, not 1/);
+    expect(() => MerkleAccumulator.restore(4, tree.peaks())).toThrow(/1 peaks, not 2/);
+    expect(() => MerkleAccumulator.restore(-1, [])).toThrow(RangeError);
+    expect(() => MerkleAccumulator.restore(1, ["zz"])).toThrow(/SHA-256/);
+    expect(MerkleAccumulator.restore(0, []).root()).toEqual(new MerkleAccumulator().root());
+  });
+
   it("tells a leaf from an inner node with the same bytes", () => {
     const left = leafHash(Buffer.from("a"));
     const right = leafHash(Buffer.from("b"));

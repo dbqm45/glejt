@@ -356,9 +356,15 @@ export function kernelSuite(
       ]);
 
       expect(shop.calls).toEqual(["refund:ord_1:50"]);
-      expect(outcomes.filter((outcome) => outcome.status === "succeeded")).toHaveLength(1);
-      for (const outcome of outcomes.filter((item) => item.status !== "succeeded")) {
-        expectDenied(outcome, "idempotency_in_progress");
+      const ran = outcomes.filter((item) => item.status === "succeeded" && !item.replayed);
+      expect(ran).toHaveLength(1);
+      // The others either came while it was running, or after and got its result.
+      for (const outcome of outcomes.filter((item) => !ran.includes(item))) {
+        if (outcome.status === "succeeded") {
+          expect(outcome).toEqual({ ...ran[0], replayed: true });
+        } else {
+          expectDenied(outcome, "idempotency_in_progress");
+        }
       }
     });
 

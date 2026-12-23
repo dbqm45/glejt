@@ -31,6 +31,38 @@ export class MerkleAccumulator {
     return this.#size;
   }
 
+  /**
+   * The hashes this accumulator holds, as lowercase hex, largest subtree
+   * first. Together with `size` they are enough to carry on from where it is.
+   */
+  peaks(): string[] {
+    return this.#peaks.map((peak) => Buffer.from(peak.hash).toString("hex"));
+  }
+
+  /** Rebuilds an accumulator from its `size` and `peaks()`. */
+  static restore(size: number, peaks: readonly string[]): MerkleAccumulator {
+    if (!Number.isSafeInteger(size) || size < 0) {
+      throw new RangeError("The size of a Merkle tree is a non-negative integer");
+    }
+    // A tree of `size` leaves is made of one complete subtree per set bit of `size`.
+    const heights: number[] = [];
+    for (let height = 0, rest = size; rest > 0; height += 1, rest = Math.floor(rest / 2)) {
+      if (rest % 2 === 1) heights.unshift(height);
+    }
+    if (peaks.length !== heights.length) {
+      throw new RangeError(
+        `A Merkle tree of ${String(size)} leaves has ${String(heights.length)} peaks, not ${String(peaks.length)}`,
+      );
+    }
+    const accumulator = new MerkleAccumulator();
+    for (const [index, peak] of peaks.entries()) {
+      if (!/^[0-9a-f]{64}$/.test(peak)) throw new RangeError("A peak is a SHA-256 hash in hex");
+      accumulator.#peaks.push({ hash: Buffer.from(peak, "hex"), height: heights[index] ?? 0 });
+    }
+    accumulator.#size = size;
+    return accumulator;
+  }
+
   /** Appends a leaf, given its leaf hash. */
   add(hash: Uint8Array): void {
     let peak = { hash, height: 0 };

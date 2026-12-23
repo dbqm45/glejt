@@ -18,6 +18,23 @@ jobs:
       fail-fast: false
       matrix:
         node: [22, 24]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: glejt
+          POSTGRES_PASSWORD: glejt
+          POSTGRES_DB: glejt_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U glejt -d glejt_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # A throwaway database that exists only for the duration of the job.
+      GLEJT_TEST_POSTGRES_URL: postgres://glejt:glejt@127.0.0.1:5432/glejt_test
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4

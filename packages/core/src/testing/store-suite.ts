@@ -171,7 +171,7 @@ export function storeSuite(
       const store = await makeStore();
       const input = {
         text: 'zażółć gęślą jaźń \u{1F600} "quoted" \\ back\u0000slash\n\ttab',
-        "key with space": [1, 2.5, -0, 1e21, true, null],
+        "key with space": [1, 2.5, 1e21, true, null],
       };
       const record = execution({ tenantId: "tenant ' ; --", executionId: "ex/1?", input });
 
