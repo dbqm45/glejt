@@ -14,7 +14,6 @@ import { resultOf } from "./testing/world.js";
 // the provider, the agent and the person who approves.
 
 const run = promisify(execFile);
-const PACKAGE = fileURLToPath(new URL("..", import.meta.url));
 const BIN = fileURLToPath(new URL("../dist/bin.js", import.meta.url));
 const CONFIG = fileURLToPath(new URL("./testing/fixtures/payments.config.mjs", import.meta.url));
 
@@ -40,8 +39,6 @@ let exited: Promise<number | null>;
 let sign: (claims: Record<string, unknown>) => Promise<string>;
 
 beforeAll(async () => {
-  await run("pnpm", ["--filter", "@glejt/server...", "build"], { cwd: PACKAGE });
-
   provider = createServer((req, res) => {
     let body = "";
     req.setEncoding("utf8");

@@ -69,7 +69,7 @@ packages/
   store-postgres/  @glejt/store-postgres  trwały dziennik, zatwierdzenia, ledger
   server/          @glejt/server          proces serwisowy: MCP + API zatwierdzeń (bin: glejt)
 examples/
-  refund/          scenariusz zwrotu
+  refund/          scenariusz zwrotu: sklep, asystent i Glejt jako trzy osobne procesy
 docs/
   MVP-PLAN.md
   threat-model.md
@@ -335,14 +335,32 @@ Ustalenia z E4:
 
 ### E5 — Przykład, model zagrożeń, dokumentacja (ok. 1 tygodnia)
 
-- `examples/refund` z atrapami systemów. W CI model jest skryptowany, lokalnie można podpiąć prawdziwy.
-- `docs/threat-model.md`: granice zaufania, uprzywilejowany administrator, przejęty proces aplikacji, wstrzyknięcie poleceń przez treść, powtórzenie zatwierdzenia, przepisanie ledgera, wyciek klucza.
-- README w dwóch warstwach: opis dla osoby nietechnicznej (do czego służy, przykład, jak się korzysta) oraz szybki start dla programisty.
+- [x] `examples/refund` z atrapami systemów. W CI model jest skryptowany, lokalnie można podpiąć prawdziwy.
+- [x] `docs/threat-model.md`: granice zaufania, uprzywilejowany administrator, przejęty proces aplikacji, wstrzyknięcie poleceń przez treść, powtórzenie zatwierdzenia, przepisanie ledgera, wyciek klucza.
+- [x] README w dwóch warstwach: opis dla osoby nietechnicznej (do czego służy, przykład, jak się korzysta) oraz szybki start dla programisty.
 
 Gotowe, gdy:
 
 - osoba z zewnątrz klonuje repozytorium, uruchamia przykład w 10 minut i weryfikuje ledger offline,
 - osoba nietechniczna po przeczytaniu README potrafi własnymi słowami powiedzieć, do czego Glejt służy i jakie reguły ustaliłaby u siebie.
+
+**Stan: część, którą da się sprawdzić bez ludzi, przechodzi.** Świeży klon repozytorium, instalacja, budowanie i `pnpm demo` z weryfikacją ledgera zajmują razem poniżej dwóch minut na czystym środowisku. Oba kryteria mówią jednak o prawdziwych osobach: próba z kimś z zewnątrz i z kimś nietechnicznym jest jeszcze do wykonania i należy do walidacji (E6).
+
+Ustalenia z E5:
+
+- Przykład pokazuje wyłącznie tryb serwisowy. `pnpm demo` uruchamia trzy osobne procesy: atrapę systemów sklepu (zamówienia i płatności, dostępne tylko z kluczem), zbudowany program `glejt` (jedyny, który dostaje klucz) i asystenta. Odgrywa sześć scen: mały zwrot, powtórzenie, duży zwrot ze zgodą człowieka, oszukany asystent, próba obejścia Glejtu, sprawdzenie zapisu razem z wykryciem podrobionej kopii.
+- Asystent ma dwie wersje o tym samym interfejsie. Skryptowana wyciąga z wiadomości numer zamówienia i kwotę i robi wszystko, co jej się napisze; używa jej demo i CI. Druga to Claude przez oficjalne SDK (`pnpm chat --claude`), który dostaje dokładnie te narzędzia, które wystawia Glejt. Przykład przyjmuje też dowolnego klienta MCP: wystarczy adres i przepustka z `pnpm token`.
+- Wersja z Claude jest testowana z podstawionym transportem (bez połączenia z API): testy sprawdzają, że model dostaje narzędzia Glejtu, że odmowa wraca do niego z powodem i że rozmowa jest pamiętana. Rozmowa z prawdziwym modelem nie była w tym etapie uruchamiana, bo wymaga płatnego dostępu.
+- Doszedł eksport ledgera z działającego serwera: `GET /v1/ledger` i polecenie `glejt ledger export`. Wymaga uprawnienia `glejt:audit` (nazwę można zmienić w konfiguracji), obejmuje tylko organizację z przepustki i przed oddaniem podpisuje niepodpisaną końcówkę, żeby eksport dało się sprawdzić w całości. W E4 było to świadomie odłożone, ale bez tego audytor potrzebowałby dostępu do bazy, a kryterium „weryfikuje ledger offline" nie dałoby się spełnić w trybie serwisowym. Odczyt pojedynczych operacji i ich argumentów przez HTTP nadal jest poza MVP.
+- Ledger zawiera osoby, operacje, decyzje i skróty. Argumenty i wyniki są w nim jako skróty, nie otwartym tekstem. Demo pokazuje zapis „własnymi słowami" (kto prosił, kto się zgodził, co odrzucono), a README przykładu tłumaczy, czym są skróty.
+- Przykład jest testowany tak, jak uruchamia go nowa osoba: na zbudowanych programach w osobnych procesach (`examples/refund/src/example.test.ts`). Testy, które uruchamiają zbudowane programy, korzystają teraz z jednego wspólnego budowania przed całym przebiegiem (`vitest.global-setup.ts`), zamiast budować każdy osobno i wchodzić sobie w drogę.
+- Próba „na żywo" znalazła błąd, którego testy nie widziały: rozmowa z asystentem kończyła się, zanim obsłużyła wiadomości podane hurtem. Poprawione.
+- README ma dwie części. Pierwsza, bez pojęć technicznych, doszła o pięć pytań, którymi ustala się reguły dla własnego procesu, o zaproszenie do uruchomienia przykładu i o listę tego, czego Glejt nie załatwi. Druga to szybki start, schemat, kontrakt operacji, konfiguracja wdrożenia, polecenia, dwa tryby i pakiety. Fragmenty kodu z README zostały sprawdzone kompilatorem względem prawdziwych pakietów.
+- Ryzyko „tryb biblioteki bywa brany za zabezpieczenie": szybki start, przykład i lista kontrolna pokazują tryb serwisowy, a README i model zagrożeń mówią wprost, że biblioteka nie jest granicą bezpieczeństwa.
+- Model zagrożeń nazywa wprost granice ochrony. Najważniejsze: wstrzyknięte polecenie może doprowadzić do operacji, która jest dozwolona i mieści się w progu „bez pytania"; Glejt nie chroni systemów firmy przed własnym administratorem, który ma ich klucze; przepisanie albo cofnięcie ledgera przez kogoś z kluczem podpisującym wykrywa tylko kopia checkpointów poza systemem; treść błędu handlera trafia do bazy i do ledgera.
+- Model zagrożeń wymienia też braki wersji próbnej: brak niezależnego audytu, ograniczania liczby żądań, unieważniania przepustek, szyfrowania połączeń w samym serwerze, magazynu kluczy i wymiany klucza podpisującego.
+- Dokumentacja jest po polsku, a komunikaty programów po angielsku. Angielska wersja dokumentów jest do decyzji przed pierwszym publicznym wydaniem.
+- Do zrobienia przez właściciela repozytorium: włączyć w ustawieniach GitHuba prywatne zgłaszanie luk („Private vulnerability reporting"), bo model zagrożeń kieruje tam znalazców.
 
 ### E6 — Walidacja (równolegle, od E1)
 
@@ -419,6 +437,8 @@ AGT ma punkty rozszerzeń (`ApprovalStore`, `AuditSink`), więc Glejt może go t
 ## 13. Po MVP
 
 Przed pierwszym publicznym wydaniem, niezależnie od walidacji: API retencji, czyli usuwanie rekordu dowodu i jego soli na żądanie (np. RODO). Ledger i weryfikator są na to przygotowane od E2.
+
+Przed użyciem produkcyjnym: niezależny audyt bezpieczeństwa. Braki wymienione w rozdziale 9 modelu zagrożeń (ograniczanie liczby żądań, unieważnianie przepustek, wymiana klucza podpisującego) dochodzą do listy poniżej, gdy potwierdzi je walidacja.
 
 Kandydaci w kolejności domyślnej, do zmiany po walidacji:
 

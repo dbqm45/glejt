@@ -6,5 +6,10 @@
       "@glejt/*": ["./packages/*/src/index.ts"]
     }
   },
-  "include": ["packages/*/src/**/*.ts", "*.config.ts"]
+  "include": [
+    "packages/*/src/**/*.ts",
+    "examples/*/src/**/*.ts",
+    "*.config.ts",
+    "vitest.global-setup.ts"
+  ]
 }

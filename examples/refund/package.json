@@ -1,0 +1,26 @@
+{
+  "name": "@glejt/example-refund",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A shop whose AI assistant refunds orders, with Glejt between the assistant and the money.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "demo": "node dist/demo.js",
+    "start": "node dist/start.js",
+    "chat": "node dist/chat.js",
+    "as": "node dist/as.js",
+    "verify": "node ../../packages/ledger/dist/bin.js",
+    "token": "node dist/token.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@glejt/core": "workspace:*",
+    "@glejt/ledger": "workspace:*",
+    "@glejt/server": "workspace:*",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "jose": "^6.3.1",
+    "zod": "^4.6.7"
+  }
+}
